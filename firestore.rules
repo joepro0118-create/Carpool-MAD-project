@@ -1,0 +1,106 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function campusAccount() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('^[^@]+@siswa[.]um[.]edu[.]my$');
+    }
+
+    function ownProfile(uid) {
+      return campusAccount() && request.auth.uid == uid;
+    }
+
+    function verifiedCampusAccount() {
+      return campusAccount() && request.auth.token.email_verified == true;
+    }
+
+    function ridePath(rideId) {
+      return /databases/$(database)/documents/rides/$(rideId);
+    }
+
+    function bookingPath(rideId, riderId) {
+      return /databases/$(database)/documents/rides/$(rideId)/bookings/$(riderId);
+    }
+
+    function validNewRide(ride) {
+      return ride.keys().hasOnly([
+          'driverId', 'driverName', 'driverVerified', 'originFaculty', 'destinationZone',
+          'departureTimestamp', 'availableSeats', 'totalSeats', 'estimatedDistanceKm',
+          'baseFuelCostRm', 'genderPreference', 'status', 'createdAt'
+        ])
+        && ride.driverId == request.auth.uid
+        && ride.driverName is string
+        && ride.driverVerified == true
+        && ride.originFaculty is string
+        && ride.destinationZone is string
+        && ride.departureTimestamp > request.time
+        && ride.totalSeats is int && ride.totalSeats >= 1 && ride.totalSeats <= 6
+        && ride.availableSeats is int && ride.availableSeats == ride.totalSeats
+        && ride.estimatedDistanceKm is number && ride.estimatedDistanceKm >= 0
+        && ride.baseFuelCostRm is number && ride.baseFuelCostRm >= 0
+        && ride.genderPreference is string
+        && ride.status == 'OPEN'
+        && ride.createdAt == request.time;
+    }
+
+    function consumesOneSeat(before, after) {
+      return before.driverId != request.auth.uid
+        && before.status == 'OPEN'
+        && before.departureTimestamp >= request.time
+        && before.availableSeats is int && before.availableSeats > 0
+        && after.diff(before).affectedKeys().hasOnly(['availableSeats', 'status'])
+        && after.availableSeats is int && after.availableSeats == before.availableSeats - 1
+        && after.status == (after.availableSeats == 0 ? 'FULL' : 'OPEN');
+    }
+
+    function createsOwnBooking(rideId) {
+      let path = bookingPath(rideId, request.auth.uid);
+      return !exists(path) && existsAfter(path);
+    }
+
+    function validNewBooking(rideId, riderId, booking) {
+      return booking.keys().hasOnly([
+          'rideId', 'riderId', 'riderName', 'pickupNote', 'calculatedShareRm', 'paymentStatus',
+          'sosTriggered', 'createdAt'
+        ])
+        && booking.rideId == rideId && booking.riderId == riderId
+        && booking.riderName is string && booking.pickupNote is string
+        && booking.calculatedShareRm is number && booking.calculatedShareRm >= 0
+        && booking.paymentStatus == 'PENDING'
+        && booking.sosTriggered == false
+        && booking.createdAt == request.time;
+    }
+
+    match /users/{uid} {
+      allow get: if ownProfile(uid);
+      allow create: if ownProfile(uid)
+        && request.resource.data.get('totalCo2SavedKg', 0) == 0;
+      allow update: if ownProfile(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['totalCo2SavedKg']);
+    }
+
+    match /rides/{rideId} {
+      allow read: if campusAccount();
+      allow create: if verifiedCampusAccount() && validNewRide(request.resource.data);
+
+      // A reservation must decrement the ride and create the rider's booking atomically.
+      allow update: if verifiedCampusAccount()
+        && consumesOneSeat(resource.data, request.resource.data)
+        && createsOwnBooking(rideId);
+      // Trusted ride completion writes the final ride status.
+
+      match /bookings/{riderId} {
+        allow get: if ownProfile(riderId);
+        allow create: if verifiedCampusAccount() && request.auth.uid == riderId
+          && validNewBooking(rideId, riderId, request.resource.data)
+          && consumesOneSeat(get(ridePath(rideId)).data, getAfter(ridePath(rideId)).data);
+      }
+    }
+
+    match /carbonFacultyTotals/{facultyId} {
+      allow read: if verifiedCampusAccount();
+    }
+    // Completion events and credit receipts are private to the Admin SDK.
+  }
+}

@@ -941,7 +941,7 @@ fun AuthenticatedProfileSummaryScreen(
             }
 
             if (onOpenTripTools != null) {
-                Button(onClick = onOpenTripTools, modifier = Modifier.fillMaxWidth()) {
+                PrimaryButton(onClick = onOpenTripTools, modifier = Modifier.fillMaxWidth()) {
                     Text("Ride tools")
                 }
             }

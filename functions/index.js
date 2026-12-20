@@ -1,0 +1,38 @@
+const { initializeApp } = require("firebase-admin/app");
+const { FieldValue, getFirestore } = require("firebase-admin/firestore");
+const { defineSecret } = require("firebase-functions/params");
+const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { HttpsError, onCall } = require("firebase-functions/v2/https");
+const logger = require("firebase-functions/logger");
+const { creditCompletedRide } = require("./carbon");
+const { parseWithGemini } = require("./commute");
+
+initializeApp();
+
+const geminiKey = defineSecret("GEMINI_API_KEY");
+
+exports.parseCommute = onCall({ secrets: [geminiKey], maxInstances: 3, timeoutSeconds: 10 }, async (event) => {
+  const email = event.auth?.token.email;
+  if (!event.auth?.token.email_verified || typeof email !== "string" ||
+      !/^[^@]+@siswa\.um\.edu\.my$/i.test(email)) {
+    throw new HttpsError("permission-denied", "Sign in with a verified UM student account.");
+  }
+  const prompt = typeof event.data?.prompt === "string" ? event.data.prompt.trim() : "";
+  if (!prompt || prompt.length > 300) {
+    throw new HttpsError("invalid-argument", "Enter a commute request of at most 300 characters.");
+  }
+  try {
+    return await parseWithGemini(prompt, geminiKey.value());
+  } catch {
+    throw new HttpsError("unavailable", "Online commute parsing is temporarily unavailable.");
+  }
+});
+
+exports.creditRideCarbon = onDocumentWritten({ document: "completedRideEvents/{rideId}", retry: true }, async (event) => {
+  if (!event.data?.after.exists) return;
+  const result = await creditCompletedRide(getFirestore(), event.params.rideId, FieldValue);
+  if (result === "missing-profile") {
+    logger.warn("Carbon credit awaits valid participant profiles.", { rideId: event.params.rideId });
+    throw new Error("Participant profiles are not ready.");
+  }
+});

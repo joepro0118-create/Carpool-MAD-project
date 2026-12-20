@@ -12,6 +12,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -60,17 +61,28 @@ fun UmRideMainScaffold(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val currentTab = TopLevelDestination.fromRoute(currentDestination?.route)
-    val isDetailScreen = currentDestination?.route == UmRideRoutes.RIDE_DETAIL
+    val detailTitle = when (currentDestination?.route) {
+        UmRideRoutes.RIDE_DETAIL -> "Ride Details"
+        UmRideRoutes.COMMUTE_SEARCH -> "Commute assistant"
+        else -> null
+    }
 
     Scaffold(
         topBar = {
             when {
                 currentTab?.showsShellTopBar == true -> CenterAlignedTopAppBar(
-                    title = { Text(currentTab.title, fontWeight = FontWeight.SemiBold) }
+                    title = { Text(currentTab.title, fontWeight = FontWeight.SemiBold) },
+                    actions = {
+                        if (currentTab == TopLevelDestination.RIDES) {
+                            TextButton(onClick = {
+                                navController.navigate(UmRideRoutes.COMMUTE_SEARCH) { launchSingleTop = true }
+                            }) { Text("Commute search") }
+                        }
+                    }
                 )
 
-                isDetailScreen -> CenterAlignedTopAppBar(
-                    title = { Text("Ride Details", fontWeight = FontWeight.SemiBold) },
+                detailTitle != null -> CenterAlignedTopAppBar(
+                    title = { Text(detailTitle, fontWeight = FontWeight.SemiBold) },
                     navigationIcon = {
                         IconButton(onClick = { navController.popBackStack() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")

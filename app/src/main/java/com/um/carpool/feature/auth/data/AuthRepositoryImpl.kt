@@ -109,8 +109,7 @@ class AuthRepositoryImpl(
             "genderPreference" to profile.genderPreference,
             "gender" to profile.genderPreference,
             "role" to profile.role,
-            "ratingAvg" to profile.ratingAvg,
-            "totalCo2SavedKg" to profile.totalCo2SavedKg
+            "ratingAvg" to profile.ratingAvg
         )
 
         profile.vehicleInfo?.let { vehicle ->

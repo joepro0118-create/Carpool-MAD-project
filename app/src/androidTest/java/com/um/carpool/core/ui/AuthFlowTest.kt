@@ -3,6 +3,7 @@ package com.um.carpool.core.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -11,12 +12,15 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.firebase.FirebaseApp
+import com.um.carpool.core.navigation.UmRideApp
 import com.um.carpool.feature.auth.domain.model.UserProfile
 import com.um.carpool.feature.auth.domain.model.VehicleInfo
 import com.um.carpool.feature.auth.domain.repository.AuthRepository
 import com.um.carpool.feature.auth.ui.AuthFlowHost
 import com.um.carpool.feature.auth.ui.AuthViewModel
 import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,6 +67,39 @@ class AuthFlowTest {
         compose.runOnIdle { assertEquals(0, auth.registrations) }
     }
 
+    @Test
+    fun signedInShellOpensCommuteSearchImpactAndRideTools() {
+        assumeTrue(
+            "Use a debug build without the team's Firebase configuration for this navigation check.",
+            FirebaseApp.getApps(compose.activity).none { it.name == FirebaseApp.DEFAULT_APP_NAME }
+        )
+        val profile = UserProfile(
+            uid = "qa-student",
+            fullName = "QA student",
+            siswaEmail = "qa-student@siswa.um.edu.my",
+            faculty = "Engineering",
+            residentialZone = "Section 17"
+        )
+        compose.setContent {
+            UmRideTheme {
+                UmRideApp(authViewModel = viewModel { AuthViewModel(RecordingAuthRepository(profile)) })
+            }
+        }
+
+        compose.onNodeWithText("Commute search").performClick()
+        compose.onNodeWithText("Commute assistant").assertIsDisplayed()
+        compose.onNodeWithText("Describe your commute").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Offer Ride").performClick()
+        compose.onNodeWithText("Offer a Ride").assertIsDisplayed()
+        compose.onNodeWithText("Impact").performClick()
+        compose.onNodeWithText("My SDG 13 Impact").assertIsDisplayed()
+        compose.onNodeWithText("Road distance (km)").assertIsDisplayed()
+        compose.onNodeWithText("Profile").performClick()
+        compose.onNodeWithText("Ride tools").performScrollTo().performClick()
+        compose.onNodeWithText("Pickup point").assertIsDisplayed()
+    }
+
     private fun render(model: AuthViewModel, dark: Boolean) {
         compose.setContent {
             UmRideTheme(darkTheme = dark) {
@@ -71,12 +108,12 @@ class AuthFlowTest {
         }
     }
 
-    private class RecordingAuthRepository : AuthRepository {
+    private class RecordingAuthRepository(private val restoredProfile: UserProfile? = null) : AuthRepository {
         var logins = 0
         var registrations = 0
 
-        override fun getCurrentUserId(): String? = null
-        override fun getCurrentUserEmail(): String? = null
+        override fun getCurrentUserId(): String? = restoredProfile?.uid
+        override fun getCurrentUserEmail(): String? = restoredProfile?.siswaEmail
         override suspend fun login(email: String, password: String): Result<UserProfile?> {
             logins++
             return Result.failure(IllegalStateException("Test login recorded"))
@@ -85,7 +122,8 @@ class AuthFlowTest {
             registrations++
             return Result.failure(IllegalStateException("Test registration recorded"))
         }
-        override suspend fun getUserProfile(userId: String): Result<UserProfile?> = Result.success(null)
+        override suspend fun getUserProfile(userId: String): Result<UserProfile?> =
+            Result.success(restoredProfile?.takeIf { it.uid == userId })
         override suspend fun saveUserProfile(profile: UserProfile): Result<UserProfile> = Result.success(profile)
         override suspend fun saveDriverVehicle(userId: String, vehicleInfo: VehicleInfo): Result<UserProfile> =
             Result.success(UserProfile(uid = userId, vehicleInfo = vehicleInfo))

@@ -1,15 +1,16 @@
 package com.um.carpool.core.navigation
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Eco
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import com.um.carpool.core.presentation.EmptyStateView
+import com.um.carpool.feature.ai_sdg.ui.CommuteSearchRoute
+import com.um.carpool.feature.ai_sdg.ui.SDG13DashboardRoute
 import com.um.carpool.feature.auth.ui.AuthFlowHost
 import com.um.carpool.feature.auth.ui.AuthenticatedProfileSummaryScreen
 import com.um.carpool.feature.auth.ui.AuthViewModel
@@ -19,12 +20,7 @@ import com.um.carpool.feature.rides.booking.ui.PostRideRoute
 import com.um.carpool.feature.rides.booking.ui.RideDetailRoute
 import com.um.carpool.feature.rides.feed.ui.RideFeedRoute
 
-/**
- * The app's navigation graph.
- *
- * Integration guide for other roles: replace the placeholder inside your route's
- * `composable { }` block with your screen. Do not rename routes; use [UmRideRoutes].
- */
+/** The app's navigation graph. Use [UmRideRoutes] for route names. */
 @Composable
 fun UmRideNavHost(
     navController: NavHostController,
@@ -50,13 +46,15 @@ fun UmRideNavHost(
             )
         }
 
-        // Role 5: replace with SDG13DashboardScreen.
         composable(UmRideRoutes.SDG_IMPACT) {
-            EmptyStateView(
-                icon = Icons.Default.Eco,
-                title = "Your climate impact",
-                message = "Your CO2 savings and the faculty leaderboard are coming soon."
-            )
+            val authState by authViewModel.uiState.collectAsStateWithLifecycle()
+            SDG13DashboardRoute(authState.authenticatedUid)
+        }
+
+        composable(UmRideRoutes.COMMUTE_SEARCH) {
+            CommuteSearchRoute(onRideClick = { ride ->
+                navController.navigate(UmRideRoutes.rideDetail(ride.id))
+            })
         }
 
         // Role 1's screen; shares the activity-level AuthViewModel so sign-out works app-wide,
