@@ -111,6 +111,38 @@ For an embedded map, configure `MAPS_API_KEY` for Maps SDK for Android. For auto
 
 **SOS** opens the UM Security dialer or prepares an SMS for the user to review. Location permission is optional for those actions. **Share trip details** opens the Android share sheet for the planned route and, if selected, a snapshot of the current position.
 
-The ride screen accepts trip details from a future booking screen. The profile entry point allows manual trip details while ride posting and bookings are being developed.
+Open **Ride tools** from a ride's details to prefill the route, driver, and passenger count. The profile entry point also accepts manual trip details.
 
 Run the cost, trip message, and polyline unit tests with `./gradlew testDebugUnitTest`. Run the screen and intent checks on a test device with `./gradlew connectedDebugAndroidTest`.
+
+## Role 6 QA and latency checks
+
+The Android app follows the system light or dark setting. The shared Material 3 theme supplies the colour and typography roles, primary actions, and faculty badges used by the auth, ride feed, and booking screens.
+
+Run `./gradlew testDebugUnitTest` for the unit and contrast checks. Run `./gradlew connectedDebugAndroidTest` with an Android emulator to test the login and registration screens.
+
+For the Firestore checks, start the dedicated QA emulator, then start its throttling relay in a second terminal. The QA server uses disposable ride data and emulator-only Firestore rules.
+
+```sh
+firebase emulators:start --only firestore --project demo-role6-qa --config qa/firebase.json
+node qa/throttled-firestore.cjs 19087 19088
+```
+
+With both processes running, start the Android tests from a third terminal. Use `gradlew.bat` on Windows.
+
+```sh
+./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.role6FirestorePort=19087 -Pandroid.testInstrumentationRunnerArguments.role6ThrottledPort=19088
+```
+
+The benchmark measures a cold Firestore client. For a controlled rerun on an Android emulator, install both APKs and precompile the app and test packages before running instrumentation. This keeps Android's first-run code compilation out of the feed timing.
+
+```sh
+./gradlew :app:installDebug :app:installDebugAndroidTest
+adb shell cmd package compile -m speed -f com.um.carpool
+adb shell cmd package compile -m speed -f com.um.carpool.test
+adb shell am instrument -w -r -e role6FirestorePort 19087 -e role6ThrottledPort 19088 com.um.carpool.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+- The feed check starts timing when the Android repository attaches its Firestore query and stops after the first ride card draws. It uses 50 seeded rides, 50 concurrent server reads, and a cold client on the relay. The relay models 50 ms of one-way latency at 1,500 kb/s in each direction. The assertion is below 2,000 ms.
+- The booking checks send 50 riders into the production reservation transaction for the last seat and repeat a booking from the same rider. They read the resulting seat count and booking documents back from Firestore.
+- These are local emulator measurements. The PRD's 2.5-second peak-hour target for the deployed feed and booking flow still needs a staging run.

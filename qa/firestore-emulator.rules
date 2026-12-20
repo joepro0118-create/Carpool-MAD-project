@@ -1,0 +1,13 @@
+rules_version = '2';
+
+// Disposable local QA database for seeded feed reads and Android booking transactions.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /rides/{rideId} {
+      allow read, write: if true;
+      match /bookings/{riderId} {
+        allow read, write: if true;
+      }
+    }
+  }
+}

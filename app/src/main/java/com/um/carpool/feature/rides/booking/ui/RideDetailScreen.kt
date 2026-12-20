@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -44,6 +43,7 @@ import com.um.carpool.core.model.Ride
 import com.um.carpool.core.model.RideStatus
 import com.um.carpool.core.presentation.ErrorStateView
 import com.um.carpool.core.presentation.LoadingStateView
+import com.um.carpool.core.ui.PrimaryButton
 import com.um.carpool.feature.rides.feed.ui.formatDeparture
 import com.um.carpool.feature.rides.feed.ui.formatRinggit
 import org.koin.androidx.compose.koinViewModel
@@ -188,13 +188,12 @@ private fun RideDetailContent(
             }
         }
 
-        Button(
+        PrimaryButton(
             onClick = onBookSeat,
             enabled = action == BookingAction.Book,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp)
-                .height(52.dp)
                 .testTag("book_seat_button")
         ) {
             Text(action.label)

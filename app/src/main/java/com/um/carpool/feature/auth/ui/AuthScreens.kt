@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -73,6 +72,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.um.carpool.core.ui.PrimaryButton
+import com.um.carpool.core.ui.UmRideTheme
 import com.um.carpool.feature.auth.domain.model.CampusCatalog
 import com.um.carpool.feature.auth.domain.model.UserProfile
 import com.um.carpool.feature.auth.domain.model.VehicleInfo
@@ -274,12 +275,11 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            Button(
+            PrimaryButton(
                 onClick = onLoginClicked,
                 enabled = !state.isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
                     .testTag("login_submit_button")
             ) {
                 if (state.isLoading) {
@@ -468,12 +468,11 @@ fun RegisterScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            Button(
+            PrimaryButton(
                 onClick = onRegisterClicked,
                 enabled = !state.isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
                     .testTag("register_submit_button")
             ) {
                 if (state.isLoading) {
@@ -642,12 +641,11 @@ fun ProfileSetupScreen(
 
             Spacer(modifier = Modifier.height(28.dp))
 
-            Button(
+            PrimaryButton(
                 onClick = onContinueToDriverRegistration,
                 enabled = !state.isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
             ) {
                 if (state.isLoading) {
                     CircularProgressIndicator(
@@ -827,12 +825,11 @@ fun DriverRegistrationScreen(
 
             Spacer(modifier = Modifier.height(28.dp))
 
-            Button(
+            PrimaryButton(
                 onClick = onSubmitVehicle,
                 enabled = !state.isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
             ) {
                 if (state.isLoading) {
                     CircularProgressIndicator(
@@ -1068,7 +1065,7 @@ private fun InlineAlertBanner(
 @Preview(showBackground = true)
 @Composable
 private fun LoginScreenPreview() {
-    MaterialTheme {
+    UmRideTheme {
         LoginScreen(
             state = AuthUiState(
                 email = "student@gmail.com",
@@ -1085,7 +1082,7 @@ private fun LoginScreenPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun ProfileSetupScreenPreview() {
-    MaterialTheme {
+    UmRideTheme {
         ProfileSetupScreen(
             state = AuthUiState(
                 fullName = "Joe Tan",
@@ -1108,7 +1105,7 @@ private fun ProfileSetupScreenPreview() {
 @Preview(showBackground = true)
 @Composable
 private fun DriverRegistrationScreenPreview() {
-    MaterialTheme {
+    UmRideTheme {
         DriverRegistrationScreen(
             state = AuthUiState(
                 vehicleModel = "Perodua Myvi 1.5",

@@ -9,7 +9,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -24,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.um.carpool.core.ui.PrimaryButton
 
 /*
  * Full-screen Loading / Empty / Error views shared by every feature screen,
@@ -95,7 +95,7 @@ fun ErrorStateView(
         message = message,
         modifier = modifier.testTag(StateViewTags.ERROR)
     ) {
-        Button(
+        PrimaryButton(
             onClick = onRetry,
             contentPadding = ButtonDefaults.ButtonWithIconContentPadding
         ) {

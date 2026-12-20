@@ -31,6 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.um.carpool.core.model.Ride
+import com.um.carpool.core.ui.FacultyBadge
+import com.um.carpool.core.ui.UmRideTheme
 import com.um.carpool.feature.rides.feed.domain.CAMPUS_ZONE
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -123,11 +125,8 @@ private fun RouteRow(ride: Ride) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            text = ride.originFaculty,
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        FacultyBadge(
+            faculty = ride.originFaculty,
             modifier = Modifier.weight(1f, fill = false)
         )
         Icon(
@@ -216,7 +215,7 @@ internal val previewRides: List<Ride> = listOf(
 @Preview(showBackground = true)
 @Composable
 private fun RideCardPreview() {
-    MaterialTheme {
+    UmRideTheme {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             previewRides.forEach { RideCard(ride = it, onClick = {}) }
         }

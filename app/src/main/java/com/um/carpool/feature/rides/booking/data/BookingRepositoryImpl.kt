@@ -20,14 +20,14 @@ import kotlinx.coroutines.tasks.await
 import java.util.Date
 
 class BookingRepositoryImpl(
-    private val appContext: Context
+    appContext: Context,
+    private val firestoreProvider: () -> FirebaseFirestore? = {
+        if (FirebaseApp.getApps(appContext).isEmpty()) null else FirebaseFirestore.getInstance()
+    }
 ) : BookingRepository {
 
-    private fun firestoreOrNull(): FirebaseFirestore? =
-        if (FirebaseApp.getApps(appContext).isEmpty()) null else FirebaseFirestore.getInstance()
-
     private fun requireFirestore(): FirebaseFirestore =
-        checkNotNull(firestoreOrNull()) { FIREBASE_MISSING_MESSAGE }
+        checkNotNull(firestoreProvider()) { FIREBASE_MISSING_MESSAGE }
 
     override suspend fun postRide(draft: RideDraft): Result<String> = runCatching {
         val rideRef = requireFirestore().collection(RIDES).document()
@@ -54,7 +54,7 @@ class BookingRepositoryImpl(
 
     override fun observeRide(rideId: String): Flow<Resource<Ride>> = callbackFlow {
         trySend(Resource.Loading)
-        val firestore = firestoreOrNull()
+        val firestore = firestoreProvider()
         if (firestore == null) {
             trySend(Resource.Error(FIREBASE_MISSING_MESSAGE))
             close()
@@ -78,7 +78,7 @@ class BookingRepositoryImpl(
     }
 
     override fun observeIsBooked(rideId: String, passengerId: String): Flow<Boolean> = callbackFlow {
-        val firestore = firestoreOrNull()
+        val firestore = firestoreProvider()
         if (firestore == null) {
             trySend(false)
             close()
@@ -103,7 +103,7 @@ class BookingRepositoryImpl(
         passengerId: String,
         passengerName: String
     ): Result<String> {
-        val firestore = firestoreOrNull()
+        val firestore = firestoreProvider()
             ?: return Result.failure(IllegalStateException(FIREBASE_MISSING_MESSAGE))
         if (passengerId.isBlank()) return Result.failure(BookingException.NotSignedIn())
 
