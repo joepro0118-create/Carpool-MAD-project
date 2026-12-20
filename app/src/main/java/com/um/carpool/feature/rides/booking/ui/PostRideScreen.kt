@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -59,6 +58,7 @@ import com.um.carpool.core.model.RideCatalog
 import com.um.carpool.core.presentation.EmptyStateView
 import com.um.carpool.core.presentation.ErrorStateView
 import com.um.carpool.core.presentation.LoadingStateView
+import com.um.carpool.core.ui.PrimaryButton
 import com.um.carpool.feature.auth.domain.model.CampusCatalog
 import com.um.carpool.feature.auth.domain.model.UserProfile
 import com.um.carpool.feature.auth.domain.model.VehicleInfo
@@ -250,12 +250,11 @@ private fun PostRideForm(
 
         state.submitError?.let { ErrorText(it) }
 
-        Button(
+        PrimaryButton(
             onClick = onSubmit,
             enabled = !state.isSubmitting,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
                 .testTag("post_ride_submit")
         ) {
             if (state.isSubmitting) {

@@ -27,7 +27,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
@@ -48,6 +48,7 @@ import com.um.carpool.core.model.TimeSlot
 import com.um.carpool.core.presentation.EmptyStateView
 import com.um.carpool.core.presentation.ErrorStateView
 import com.um.carpool.core.presentation.LoadingStateView
+import com.um.carpool.core.ui.UmRideTheme
 import com.um.carpool.feature.rides.feed.domain.RideFilter
 import org.koin.androidx.compose.koinViewModel
 
@@ -56,7 +57,8 @@ import org.koin.androidx.compose.koinViewModel
 fun RideFeedRoute(
     onRideClick: (Ride) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: RideFeedViewModel = koinViewModel()
+    viewModel: RideFeedViewModel = koinViewModel(),
+    onRideDrawn: (() -> Unit)? = null
 ) {
     val ridesState by viewModel.rides.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
@@ -70,7 +72,8 @@ fun RideFeedRoute(
         onClearFilters = viewModel::clearFilters,
         onRetry = viewModel::retry,
         onRideClick = onRideClick,
-        modifier = modifier
+        modifier = modifier,
+        onRideDrawn = onRideDrawn
     )
 }
 
@@ -84,7 +87,8 @@ fun RideFeedScreen(
     onClearFilters: () -> Unit,
     onRetry: () -> Unit,
     onRideClick: (Ride) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRideDrawn: (() -> Unit)? = null
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         RideFilterBar(
@@ -123,7 +127,7 @@ fun RideFeedScreen(
                             message = "New rides appear here as soon as a driver posts one."
                         )
 
-                        else -> RideList(rides = rides, onRideClick = onRideClick)
+                        else -> RideList(rides = rides, onRideClick = onRideClick, onRideDrawn = onRideDrawn)
                     }
                 }
             }
@@ -134,8 +138,13 @@ fun RideFeedScreen(
 @Composable
 private fun RideList(
     rides: List<Ride>,
-    onRideClick: (Ride) -> Unit
+    onRideClick: (Ride) -> Unit,
+    onRideDrawn: (() -> Unit)?
 ) {
+    val drawProbe = if (onRideDrawn == null) Modifier else Modifier.drawWithContent {
+        drawContent()
+        onRideDrawn()
+    }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -144,7 +153,7 @@ private fun RideList(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(items = rides, key = { it.id }) { ride ->
-            RideCard(ride = ride, onClick = { onRideClick(ride) })
+            RideCard(ride = ride, onClick = { onRideClick(ride) }, modifier = drawProbe)
         }
     }
 }
@@ -253,7 +262,7 @@ private fun <T> FilterDropdown(
 @Preview(showBackground = true, heightDp = 640)
 @Composable
 private fun RideFeedScreenSuccessPreview() {
-    MaterialTheme {
+    UmRideTheme {
         RideFeedScreen(
             ridesState = Resource.Success(previewRides),
             filter = RideFilter(pickupFaculty = "FSKTM"),
@@ -270,7 +279,7 @@ private fun RideFeedScreenSuccessPreview() {
 @Preview(showBackground = true, heightDp = 640)
 @Composable
 private fun RideFeedScreenEmptyPreview() {
-    MaterialTheme {
+    UmRideTheme {
         RideFeedScreen(
             ridesState = Resource.Success(emptyList()),
             filter = RideFilter(),
@@ -287,7 +296,7 @@ private fun RideFeedScreenEmptyPreview() {
 @Preview(showBackground = true, heightDp = 640)
 @Composable
 private fun RideFeedScreenErrorPreview() {
-    MaterialTheme {
+    UmRideTheme {
         RideFeedScreen(
             ridesState = Resource.Error("Could not reach the server. Check your connection."),
             filter = RideFilter(),

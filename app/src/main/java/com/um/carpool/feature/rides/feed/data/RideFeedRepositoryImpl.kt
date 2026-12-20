@@ -15,13 +15,18 @@ import kotlinx.coroutines.flow.callbackFlow
 import java.util.Date
 
 class RideFeedRepositoryImpl(
-    private val appContext: Context
+    appContext: Context,
+    private val firestoreProvider: () -> FirebaseFirestore? = {
+        if (FirebaseApp.getApps(appContext).isEmpty()) null else FirebaseFirestore.getInstance()
+    },
+    private val onQueryStarted: (() -> Unit)? = null
 ) : RideFeedRepository {
 
     override fun observeUpcomingRides(): Flow<Resource<List<Ride>>> = callbackFlow {
         trySend(Resource.Loading)
 
-        if (FirebaseApp.getApps(appContext).isEmpty()) {
+        val firestore = firestoreProvider()
+        if (firestore == null) {
             trySend(Resource.Error(FIREBASE_MISSING_MESSAGE))
             close()
             return@callbackFlow
@@ -29,14 +34,14 @@ class RideFeedRepositoryImpl(
 
         // Only a range + orderBy on the same field, so no composite index is needed.
         // Status is filtered on the device, which keeps setup to zero console steps.
-        val query = FirebaseFirestore.getInstance()
-            .collection(RIDES_COLLECTION)
+        val query = firestore.collection(RIDES_COLLECTION)
             .whereGreaterThanOrEqualTo("departureTimestamp", Timestamp(Date()))
             .orderBy("departureTimestamp", Query.Direction.ASCENDING)
             .limit(MAX_RIDES)
 
         // A snapshot listener (not a one-off get) makes seats-left update live
         // when someone books, and serves cached results instantly for the < 2 s target.
+        onQueryStarted?.invoke()
         val registration = query.addSnapshotListener { snapshot, error ->
             if (error != null) {
                 trySend(Resource.Error(error.localizedMessage ?: "Could not load rides.", error))

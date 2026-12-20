@@ -10,7 +10,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +24,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.um.carpool.core.model.Ride
+import com.um.carpool.core.ui.PrimaryButton
 import com.um.carpool.feature.rides.feed.ui.formatDeparture
 import com.um.carpool.feature.rides.feed.ui.formatRinggit
 
@@ -95,7 +95,7 @@ fun PassengerBookingDialog(
         },
         confirmButton = {
             when (state) {
-                BookingDialogState.Confirming, BookingDialogState.Processing -> Button(
+                BookingDialogState.Confirming, BookingDialogState.Processing -> PrimaryButton(
                     onClick = onConfirm,
                     enabled = !processing,
                     modifier = Modifier.testTag("booking_confirm")

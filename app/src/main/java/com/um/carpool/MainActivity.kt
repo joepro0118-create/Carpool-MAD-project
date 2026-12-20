@@ -7,13 +7,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import com.um.carpool.core.navigation.UmRideApp
+import com.um.carpool.core.ui.UmRideTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MaterialTheme {
+            UmRideTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     UmRideApp()
                 }
