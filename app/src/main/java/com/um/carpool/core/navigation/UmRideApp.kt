@@ -12,6 +12,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -66,11 +67,25 @@ fun UmRideMainScaffold(
         topBar = {
             when {
                 currentTab?.showsShellTopBar == true -> CenterAlignedTopAppBar(
-                    title = { Text(currentTab.title, fontWeight = FontWeight.SemiBold) }
+                    title = { Text(currentTab.title, fontWeight = FontWeight.SemiBold) },
+                    actions = {
+                        if (currentTab == TopLevelDestination.RIDES) {
+                            TextButton(onClick = {
+                                navController.navigate(UmRideRoutes.COMMUTE_SEARCH) { launchSingleTop = true }
+                            }) { Text("Commute search") }
+                        }
+                    }
                 )
 
                 isDetailScreen -> CenterAlignedTopAppBar(
-                    title = { Text("Ride Details", fontWeight = FontWeight.SemiBold) },
+                    title = {
+                        val title = if (currentDestination.route == UmRideRoutes.COMMUTE_SEARCH) {
+                            "Commute assistant"
+                        } else {
+                            "Ride Details"
+                        }
+                        Text(title, fontWeight = FontWeight.SemiBold)
+                    },
                     navigationIcon = {
                         IconButton(onClick = { navController.popBackStack() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")

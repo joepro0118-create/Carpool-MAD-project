@@ -17,7 +17,6 @@ val localProps = Properties().apply {
     }
 }
 val mapsApiKey: String = localProps.getProperty("MAPS_API_KEY", "")
-val geminiApiKey: String = localProps.getProperty("GEMINI_API_KEY", "")
 
 android {
     namespace = "com.um.carpool"
@@ -36,7 +35,6 @@ android {
 
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
         buildConfigField("String", "MAPS_API_KEY", "\"$mapsApiKey\"")
-        buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
     }
 
     buildTypes {
@@ -79,6 +77,7 @@ dependencies {
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.messaging)
+    implementation(libs.firebase.functions)
 
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
@@ -88,11 +87,10 @@ dependencies {
     implementation(libs.koin.android)
     implementation(libs.koin.androidx.compose)
 
-    // Maps, Location & Gemini AI (configured for Roles 4 & 5)
+    // Maps and location
     implementation(libs.play.services.maps)
     implementation(libs.maps.compose)
     implementation(libs.play.services.location)
-    implementation(libs.google.generativeai)
 
     // Unit & UI Testing
     testImplementation(libs.junit)

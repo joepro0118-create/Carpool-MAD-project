@@ -28,6 +28,9 @@ local.properties
 # Firebase configuration (NEVER commit)
 google-services.json
 **/google-services.json
+functions/node_modules/
+functions/.env*
+functions/.secret.local
 
 # IntelliJ / Android Studio
 *.iml

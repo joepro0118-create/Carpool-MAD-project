@@ -1,0 +1,10 @@
+{
+  "functions": {
+    "source": "functions",
+    "codebase": "ai-sdg",
+    "ignore": ["node_modules", ".git", ".env*", ".secret.local", "*.log", "*.test.js"]
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  }
+}

@@ -15,6 +15,7 @@ object UmRideRoutes {
     const val RIDE_FEED = "rides/feed"
     const val POST_RIDE = "rides/post"
     const val SDG_IMPACT = "sdg/impact"
+    const val COMMUTE_SEARCH = "rides/commute-search"
     const val PROFILE = "profile"
 
     const val RIDE_ID_ARG = "rideId"

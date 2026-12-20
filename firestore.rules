@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function campusAccount() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('^[^@]+@siswa[.]um[.]edu[.]my$');
+    }
+
+    function ownProfile(uid) {
+      return campusAccount() && request.auth.uid == uid;
+    }
+
+    match /users/{uid} {
+      allow get: if ownProfile(uid);
+      allow create: if ownProfile(uid)
+        && request.resource.data.get('totalCo2SavedKg', 0) == 0;
+      allow update: if ownProfile(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['totalCo2SavedKg']);
+    }
+
+    match /rides/{rideId} {
+      allow read: if campusAccount();
+      // Trusted ride completion writes the final ride status.
+    }
+
+    match /carbonFacultyTotals/{facultyId} {
+      allow read: if campusAccount() && request.auth.token.email_verified == true;
+    }
+    // Completion events and credit receipts are private to the Admin SDK.
+  }
+}
