@@ -18,6 +18,7 @@ val localProps = Properties().apply {
 }
 val mapsApiKey: String = localProps.getProperty("MAPS_API_KEY", "")
 val geminiApiKey: String = localProps.getProperty("GEMINI_API_KEY", "")
+val routesApiKey: String = localProps.getProperty("ROUTES_API_KEY", "").trim()
 
 android {
     namespace = "com.um.carpool"
@@ -37,9 +38,13 @@ android {
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
         buildConfigField("String", "MAPS_API_KEY", "\"$mapsApiKey\"")
         buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
+        buildConfigField("String", "ROUTES_API_KEY", "\"\"")
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "ROUTES_API_KEY", "\"$routesApiKey\"")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

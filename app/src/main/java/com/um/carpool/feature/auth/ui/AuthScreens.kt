@@ -81,7 +81,8 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun AuthFlowHost(
     viewModel: AuthViewModel = koinViewModel(),
-    onAuthCompleted: ((UserProfile?) -> Unit)? = null
+    onAuthCompleted: ((UserProfile?) -> Unit)? = null,
+    authenticatedContent: (@Composable (UserProfile?, String, () -> Unit, () -> Unit) -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -131,12 +132,20 @@ fun AuthFlowHost(
             onSkipForNow = viewModel::skipDriverRegistration
         )
 
-        AuthScreenStep.AUTHENTICATED -> AuthenticatedProfileSummaryScreen(
-            profile = uiState.userProfile,
-            emailFallback = uiState.email,
-            onRegisterOrUpdateVehicle = viewModel::openDriverRegistration,
-            onLogout = viewModel::logout
-        )
+        AuthScreenStep.AUTHENTICATED -> {
+            if (authenticatedContent == null) {
+                AuthenticatedProfileSummaryScreen(
+                    profile = uiState.userProfile,
+                    emailFallback = uiState.email,
+                    onRegisterOrUpdateVehicle = viewModel::openDriverRegistration,
+                    onLogout = viewModel::logout
+                )
+            } else {
+                authenticatedContent(
+                    uiState.userProfile, uiState.email, viewModel::openDriverRegistration, viewModel::logout
+                )
+            }
+        }
     }
 }
 
@@ -856,7 +865,8 @@ fun AuthenticatedProfileSummaryScreen(
     emailFallback: String,
     onRegisterOrUpdateVehicle: () -> Unit,
     onLogout: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenTripTools: (() -> Unit)? = null
 ) {
     Scaffold(
         topBar = {
@@ -930,6 +940,12 @@ fun AuthenticatedProfileSummaryScreen(
                         }
                         Text("Capacity: ${vehicle.seatCapacity} passenger seats")
                     }
+                }
+            }
+
+            if (onOpenTripTools != null) {
+                Button(onClick = onOpenTripTools, modifier = Modifier.fillMaxWidth()) {
+                    Text("Ride tools")
                 }
             }
 
