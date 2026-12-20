@@ -106,7 +106,7 @@ fun UmRideMainScaffold(
 }
 
 /** Standard bottom-nav behaviour: one copy of each tab, and each tab keeps its scroll state. */
-private fun NavHostController.navigateToTab(destination: TopLevelDestination) {
+internal fun NavHostController.navigateToTab(destination: TopLevelDestination) {
     navigate(destination.route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true

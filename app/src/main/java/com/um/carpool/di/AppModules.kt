@@ -1,6 +1,7 @@
 package com.um.carpool.di
 
 import com.um.carpool.feature.auth.di.authModule
+import com.um.carpool.feature.rides.booking.di.bookingModule
 import com.um.carpool.feature.rides.feed.di.rideFeedModule
 import org.koin.core.module.Module
 
@@ -10,5 +11,6 @@ import org.koin.core.module.Module
  */
 val appModules: List<Module> = listOf(
     authModule,
-    rideFeedModule
+    rideFeedModule,
+    bookingModule
 )
