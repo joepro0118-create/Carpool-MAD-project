@@ -60,7 +60,7 @@ fun UmRideMainScaffold(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val currentTab = TopLevelDestination.fromRoute(currentDestination?.route)
-    val isDetailScreen = currentTab == null && currentDestination != null
+    val isDetailScreen = currentDestination?.route == UmRideRoutes.RIDE_DETAIL
 
     Scaffold(
         topBar = {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EventSeat
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
@@ -26,6 +27,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,6 +54,7 @@ import org.koin.core.parameter.parametersOf
 fun RideDetailRoute(
     rideId: String,
     modifier: Modifier = Modifier,
+    onOpenRideTools: ((Ride) -> Unit)? = null,
     viewModel: BookingViewModel = koinViewModel(key = rideId) { parametersOf(rideId) }
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -61,6 +64,7 @@ fun RideDetailRoute(
         onConfirmBooking = viewModel::onConfirmBooking,
         onDismissDialog = viewModel::onDismissDialog,
         onRetry = viewModel::retry,
+        onOpenRideTools = onOpenRideTools,
         modifier = modifier
     )
 }
@@ -72,7 +76,8 @@ fun RideDetailScreen(
     onConfirmBooking: () -> Unit,
     onDismissDialog: () -> Unit,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenRideTools: ((Ride) -> Unit)? = null
 ) {
     when (val rideState = state.ride) {
         Resource.Loading -> LoadingStateView(modifier = modifier, message = "Loading ride...")
@@ -90,6 +95,7 @@ fun RideDetailScreen(
                 ride = ride,
                 action = bookingActionFor(ride, state),
                 onBookSeat = onBookSeat,
+                onOpenRideTools = onOpenRideTools,
                 modifier = modifier
             )
             PassengerBookingDialog(
@@ -124,6 +130,7 @@ private fun RideDetailContent(
     ride: Ride,
     action: BookingAction,
     onBookSeat: () -> Unit,
+    onOpenRideTools: ((Ride) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxSize()) {
@@ -165,6 +172,18 @@ private fun RideDetailContent(
                     if (ride.genderPreference.isNotBlank()) {
                         DetailRow(Icons.Default.People, "Who can join", ride.genderPreference)
                     }
+                }
+            }
+
+            if (onOpenRideTools != null) {
+                OutlinedButton(
+                    onClick = { onOpenRideTools(ride) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("open_ride_tools_button")
+                ) {
+                    Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                    Text("Map, Cost Split & Safety (SOS)")
                 }
             }
         }

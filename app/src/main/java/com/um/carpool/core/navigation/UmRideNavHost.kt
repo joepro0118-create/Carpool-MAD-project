@@ -11,7 +11,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.um.carpool.core.presentation.EmptyStateView
 import com.um.carpool.feature.auth.ui.AuthFlowHost
+import com.um.carpool.feature.auth.ui.AuthenticatedProfileSummaryScreen
 import com.um.carpool.feature.auth.ui.AuthViewModel
+import com.um.carpool.feature.cost_safety.domain.ActiveRide
+import com.um.carpool.feature.cost_safety.ui.ActiveRideScreen
 import com.um.carpool.feature.rides.booking.ui.PostRideRoute
 import com.um.carpool.feature.rides.booking.ui.RideDetailRoute
 import com.um.carpool.feature.rides.feed.ui.RideFeedRoute
@@ -56,17 +59,79 @@ fun UmRideNavHost(
             )
         }
 
-        // Role 1's screen; shares the activity-level AuthViewModel so sign-out works app-wide.
+        // Role 1's screen; shares the activity-level AuthViewModel so sign-out works app-wide,
+        // and exposes Role 4's "Ride tools" shortcut from the Profile summary.
         composable(UmRideRoutes.PROFILE) {
-            AuthFlowHost(viewModel = authViewModel)
+            AuthFlowHost(
+                viewModel = authViewModel,
+                authenticatedContent = { profile, email, onVehicle, onLogout ->
+                    val vehicle = profile?.vehicleInfo
+                    AuthenticatedProfileSummaryScreen(
+                        profile = profile,
+                        emailFallback = email,
+                        onRegisterOrUpdateVehicle = onVehicle,
+                        onLogout = onLogout,
+                        onOpenTripTools = {
+                            navController.navigate(
+                                UmRideRoutes.rideTools(
+                                    driverName = if (vehicle == null) "" else profile.fullName,
+                                    vehiclePlate = vehicle?.licensePlate.orEmpty(),
+                                    capacity = vehicle?.seatCapacity ?: 6
+                                )
+                            )
+                        }
+                    )
+                }
+            )
         }
 
-        // Role 3: ride details and atomic seat booking. Role 4 can add the map and cost split here.
+        // Role 3 + Role 4: ride details, atomic seat booking, and launch into Map/Cost-Split/SOS tools.
         composable(
             route = UmRideRoutes.RIDE_DETAIL,
             arguments = listOf(navArgument(UmRideRoutes.RIDE_ID_ARG) { type = NavType.StringType })
         ) { backStackEntry ->
-            RideDetailRoute(rideId = backStackEntry.arguments?.getString(UmRideRoutes.RIDE_ID_ARG).orEmpty())
+            RideDetailRoute(
+                rideId = backStackEntry.arguments?.getString(UmRideRoutes.RIDE_ID_ARG).orEmpty(),
+                onOpenRideTools = { ride ->
+                    val capacity = ride.totalSeats.coerceIn(1, 6)
+                    val passengers = ride.bookedSeats.coerceIn(1, capacity)
+                    navController.navigate(
+                        UmRideRoutes.rideTools(
+                            pickup = ride.originFaculty,
+                            destination = ride.destinationZone,
+                            driverName = ride.driverName,
+                            capacity = capacity,
+                            passengers = passengers
+                        )
+                    )
+                }
+            )
+        }
+
+        // Role 4: Active ride map, dynamic fuel/toll cost splitter, live trip share, and UM Security SOS.
+        composable(
+            route = UmRideRoutes.RIDE_TOOLS,
+            arguments = listOf(
+                navArgument("pickup") { type = NavType.StringType; defaultValue = "" },
+                navArgument("destination") { type = NavType.StringType; defaultValue = "" },
+                navArgument("driver") { type = NavType.StringType; defaultValue = "" },
+                navArgument("plate") { type = NavType.StringType; defaultValue = "" },
+                navArgument("capacity") { type = NavType.IntType; defaultValue = 6 },
+                navArgument("passengers") { type = NavType.IntType; defaultValue = 1 }
+            )
+        ) { backStackEntry ->
+            val args = backStackEntry.arguments
+            ActiveRideScreen(
+                initialRide = ActiveRide(
+                    pickup = args?.getString("pickup").orEmpty(),
+                    destination = args?.getString("destination").orEmpty(),
+                    driverName = args?.getString("driver").orEmpty(),
+                    vehiclePlate = args?.getString("plate").orEmpty(),
+                    passengerCapacity = args?.getInt("capacity") ?: 6,
+                    passengerCount = args?.getInt("passengers") ?: 1
+                ),
+                onBack = { navController.popBackStack() }
+            )
         }
     }
 }

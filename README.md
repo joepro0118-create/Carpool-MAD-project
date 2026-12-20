@@ -102,3 +102,15 @@ Every team member works on a dedicated feature branch branched off `dev` and own
    * Open the project in **Android Studio**.
    * Click **Sync Project with Gradle Files**.
    * Run on an Android Emulator or physical device running **Android 8.0 (API 26)** or higher.
+
+## Role 4 ride tools
+
+Open **Ride tools** from the signed-in profile. Enter a pickup point and a destination. The road distance can come from Google Routes or from a manual entry. Add tolls and adjust the passenger count. The estimate divides RM 0.25 per kilometre plus tolls between the driver and passengers.
+
+For an embedded map, configure `MAPS_API_KEY` for Maps SDK for Android. For automatic distance and the driving polyline, set a separate `ROUTES_API_KEY` in `local.properties` for the debug build. Restrict each key to its own API and your Android package and signing certificate. Google Routes supplies the distance and polyline in one request. Prefer an authenticated backend proxy for a published app.
+
+**SOS** opens the UM Security dialer or prepares an SMS for the user to review. Location permission is optional for those actions. **Share trip details** opens the Android share sheet for the planned route and, if selected, a snapshot of the current position.
+
+The ride screen accepts trip details from a future booking screen. The profile entry point allows manual trip details while ride posting and bookings are being developed.
+
+Run the cost, trip message, and polyline unit tests with `./gradlew testDebugUnitTest`. Run the screen and intent checks on a test device with `./gradlew connectedDebugAndroidTest`.
