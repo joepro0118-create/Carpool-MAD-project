@@ -1,8 +1,6 @@
 package com.um.carpool.core.navigation
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.Construction
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -14,6 +12,8 @@ import androidx.navigation.navArgument
 import com.um.carpool.core.presentation.EmptyStateView
 import com.um.carpool.feature.auth.ui.AuthFlowHost
 import com.um.carpool.feature.auth.ui.AuthViewModel
+import com.um.carpool.feature.rides.booking.ui.PostRideRoute
+import com.um.carpool.feature.rides.booking.ui.RideDetailRoute
 import com.um.carpool.feature.rides.feed.ui.RideFeedRoute
 
 /**
@@ -39,12 +39,11 @@ fun UmRideNavHost(
             )
         }
 
-        // Role 3: replace with PostRideScreen.
+        // Role 3: ride posting. After posting, the driver lands on the feed to see their ride.
         composable(UmRideRoutes.POST_RIDE) {
-            EmptyStateView(
-                icon = Icons.Default.AddCircle,
-                title = "Offer a ride",
-                message = "Ride posting is coming soon."
+            PostRideRoute(
+                onRidePosted = { navController.navigateToTab(TopLevelDestination.RIDES) },
+                onOpenProfile = { navController.navigateToTab(TopLevelDestination.PROFILE) }
             )
         }
 
@@ -62,16 +61,12 @@ fun UmRideNavHost(
             AuthFlowHost(viewModel = authViewModel)
         }
 
-        // Role 3 / Role 4: replace with the booking and ride detail screen.
+        // Role 3: ride details and atomic seat booking. Role 4 can add the map and cost split here.
         composable(
             route = UmRideRoutes.RIDE_DETAIL,
             arguments = listOf(navArgument(UmRideRoutes.RIDE_ID_ARG) { type = NavType.StringType })
-        ) {
-            EmptyStateView(
-                icon = Icons.Default.Construction,
-                title = "Ride details",
-                message = "Seat booking for this ride is coming soon."
-            )
+        ) { backStackEntry ->
+            RideDetailRoute(rideId = backStackEntry.arguments?.getString(UmRideRoutes.RIDE_ID_ARG).orEmpty())
         }
     }
 }
