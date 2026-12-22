@@ -17,6 +17,7 @@ val localProps = Properties().apply {
     }
 }
 val mapsApiKey: String = localProps.getProperty("MAPS_API_KEY", "").trim()
+val geminiApiKey: String = localProps.getProperty("GEMINI_API_KEY", "").trim()
 val routesApiKey: String = localProps.getProperty("ROUTES_API_KEY", "").trim().ifBlank { mapsApiKey }
 
 android {
@@ -37,11 +38,13 @@ android {
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
         buildConfigField("String", "MAPS_API_KEY", "\"$mapsApiKey\"")
         buildConfigField("String", "ROUTES_API_KEY", "\"\"")
+        buildConfigField("String", "GEMINI_API_KEY", "\"\"")
     }
 
     buildTypes {
         debug {
             buildConfigField("String", "ROUTES_API_KEY", "\"$routesApiKey\"")
+            buildConfigField("String", "GEMINI_API_KEY", "\"$geminiApiKey\"")
         }
         release {
             isMinifyEnabled = false
