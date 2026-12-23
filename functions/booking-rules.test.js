@@ -83,6 +83,10 @@ test("dev Firestore rules keep ride reservations atomic and carbon credits serve
     await assertFails(deleteDoc(bookingRef));
     await assertFails(updateDoc(rideRef, { availableSeats: 1, status: "OPEN" }));
     await assertFails(getDoc(doc(driver, "rides", "campus-ride", "bookings", "rider")));
+    const privateLocation = doc(rider, "rides", "campus-ride", "pickupLocations", "rider");
+    await assertFails(setDoc(privateLocation, { point: { latitude: 3.12, longitude: 101.65 } }));
+    await assertFails(getDoc(privateLocation));
+    await assertFails(getDoc(doc(driver, "rides", "campus-ride", "pickupLocations", "rider")));
 
     const bookingsForRider = (database) =>
       query(collectionGroup(database, "bookings"), where("riderId", "==", "rider"));

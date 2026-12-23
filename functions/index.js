@@ -7,6 +7,7 @@ const logger = require("firebase-functions/logger");
 const { creditCompletedRide } = require("./carbon");
 const { parseWithGemini } = require("./commute");
 const { changeRideStatus } = require("./ride-lifecycle");
+const { pickupAction } = require("./pickup");
 
 initializeApp();
 
@@ -38,6 +39,9 @@ exports.updateRideLifecycle = onCall(async (event) => {
   const uid = verifiedStudentUid(event);
   return changeRideStatus(getFirestore(), FieldValue, uid, event.data);
 });
+
+exports.updatePickup = onCall(async (event) =>
+  pickupAction(getFirestore(), FieldValue, verifiedStudentUid(event), event.data));
 
 exports.creditRideCarbon = onDocumentWritten({ document: "completedRideEvents/{rideId}", retry: true }, async (event) => {
   if (!event.data?.after.exists) return;

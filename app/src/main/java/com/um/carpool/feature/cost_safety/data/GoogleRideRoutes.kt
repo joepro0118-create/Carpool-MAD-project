@@ -2,6 +2,7 @@ package com.um.carpool.feature.cost_safety.data
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Geocoder
 import android.os.Build
 import com.um.carpool.BuildConfig
 import com.um.carpool.feature.cost_safety.domain.MapPoint
@@ -21,10 +22,14 @@ internal class GoogleRideRoutes(
 ) {
     val isConfigured: Boolean get() = apiKey.isNotBlank()
 
-    suspend fun load(pickup: String, destination: String): RideRoute = withContext(Dispatchers.IO) {
+    suspend fun load(pickup: String, destination: String, pickupPoint: MapPoint? = null): RideRoute = withContext(Dispatchers.IO) {
         check(isConfigured) { "Google Routes is unavailable. Enter the road distance manually." }
         val body = JSONObject()
-            .put("origin", JSONObject().put("address", pickup))
+            .put("origin", if (pickupPoint == null) JSONObject().put("address", pickup) else {
+                val coordinates = JSONObject().put("latitude", pickupPoint.latitude)
+                    .put("longitude", pickupPoint.longitude)
+                JSONObject().put("location", JSONObject().put("latLng", coordinates))
+            })
             .put("destination", JSONObject().put("address", destination))
             .put("travelMode", "DRIVE")
             .put("routingPreference", "TRAFFIC_UNAWARE")
@@ -52,6 +57,20 @@ internal class GoogleRideRoutes(
             parseRideRoute(json)
         } finally {
             connection.disconnect()
+        }
+    }
+
+    @Suppress("DEPRECATION") // Run the API 26-compatible lookup on the I/O dispatcher.
+    suspend fun findPoint(address: String): MapPoint? = withContext(Dispatchers.IO) {
+        if (address.isBlank() || !Geocoder.isPresent()) return@withContext null
+        try {
+            Geocoder(context, Locale.forLanguageTag("en-MY")).getFromLocationName(address, 1)
+                ?.firstOrNull()?.takeIf { it.hasLatitude() && it.hasLongitude() }
+                ?.let { MapPoint(it.latitude, it.longitude) }
+        } catch (_: IOException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
         }
     }
 

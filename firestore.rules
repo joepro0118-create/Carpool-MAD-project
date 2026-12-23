@@ -96,6 +96,11 @@ service cloud.firestore {
           && validNewBooking(rideId, riderId, request.resource.data)
           && consumesOneSeat(get(ridePath(rideId)).data, getAfter(ridePath(rideId)).data);
       }
+
+      match /pickupLocations/{participantId} {
+        // The callable checks current booking membership, check-in, and ride status on every request.
+        allow read, write: if false;
+      }
     }
 
     // My Rides queries the bookings group by the signed-in rider's ID.

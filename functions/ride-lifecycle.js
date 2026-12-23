@@ -1,4 +1,5 @@
 const { HttpsError } = require("firebase-functions/v2/https");
+const { pickupLocations } = require("./pickup");
 
 const ACTIONS = new Set(["START", "COMPLETE", "CANCEL_RIDE", "CANCEL_BOOKING"]);
 
@@ -38,6 +39,7 @@ async function changeRideStatus(database, fields, uid, data) {
         throw new HttpsError("failed-precondition", "You can only cancel a ride before it starts.");
       }
       // Retain bookings so passengers can still see the cancelled ride in My Rides.
+      await clearPickup(transaction, ride);
       transaction.update(ride, { status: "CANCELLED", availableSeats: 0, cancelledAt: fields.serverTimestamp() });
       return { status: "CANCELLED" };
     }
@@ -47,6 +49,7 @@ async function changeRideStatus(database, fields, uid, data) {
       if (!beforeStart) {
         throw new HttpsError("failed-precondition", "This ride can no longer be started.");
       }
+      await clearPickup(transaction, ride);
       transaction.update(ride, { status: "IN_PROGRESS", startedAt: fields.serverTimestamp() });
       return { status: "IN_PROGRESS" };
     }
@@ -84,9 +87,20 @@ async function cancelBooking(transaction, ride, uid, status) {
       availableSeats < 0 || availableSeats >= totalSeats) {
     throw new HttpsError("failed-precondition", "This ride has an invalid seat count.");
   }
+  const others = await transaction.get(ride.ref.collection("bookings").limit(6));
+  const locations = pickupLocations(ride.ref);
+  if (!others.docs.some((record) => record.id !== uid && !record.get("checkedInAt"))) {
+    transaction.delete(locations.doc(ride.get("driverId")));
+  }
+  transaction.delete(locations.doc(uid));
   transaction.delete(booking);
   transaction.update(ride.ref, { availableSeats: availableSeats + 1, status: "OPEN" });
   return { status: "OPEN" };
+}
+
+async function clearPickup(transaction, ride) {
+  const positions = await transaction.get(pickupLocations(ride).limit(7));
+  for (const record of positions.docs) transaction.delete(record.ref);
 }
 
 module.exports = { changeRideStatus };

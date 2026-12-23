@@ -68,7 +68,7 @@ object RideMessages {
         }
     }
 
-    private fun locationLink(point: MapPoint): String =
+    fun locationLink(point: MapPoint): String =
         "https://www.google.com/maps/search/?api=1&query=${encode(point.coordinates)}"
 
     private fun encode(value: String): String = URLEncoder.encode(value, Charsets.UTF_8.name())

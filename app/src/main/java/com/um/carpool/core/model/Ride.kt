@@ -35,7 +35,8 @@ data class Ride(
     val estimatedDistanceKm: Double = 0.0,
     val baseFuelCostRm: Double = 0.0,
     val genderPreference: String = "",
-    val status: RideStatus = RideStatus.OPEN
+    val status: RideStatus = RideStatus.OPEN,
+    val pickupLocation: PickupPoint? = null
 ) {
     val bookedSeats: Int
         get() = (totalSeats - availableSeats).coerceAtLeast(0)
@@ -51,6 +52,15 @@ data class Ride(
             val occupantsAfterJoining = bookedSeats + 2
             return baseFuelCostRm / occupantsAfterJoining
         }
+}
+
+data class PickupPoint(val latitude: Double, val longitude: Double) {
+    companion object {
+        fun from(latitude: Double?, longitude: Double?): PickupPoint? =
+            if (latitude != null && longitude != null && latitude in -90.0..90.0 && longitude in -180.0..180.0) {
+                PickupPoint(latitude, longitude)
+            } else null
+    }
 }
 
 enum class RideStatus {

@@ -64,6 +64,7 @@ fun UmRideMainScaffold(
     val currentTab = TopLevelDestination.fromRoute(currentDestination?.route)
     val detailTitle = when (currentDestination?.route) {
         UmRideRoutes.RIDE_DETAIL -> "Ride Details"
+        UmRideRoutes.RIDE_PICKUP -> "Trip map"
         UmRideRoutes.COMMUTE_SEARCH -> "Commute assistant"
         else -> null
     }

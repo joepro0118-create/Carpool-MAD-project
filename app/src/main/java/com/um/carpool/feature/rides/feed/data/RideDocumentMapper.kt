@@ -1,6 +1,7 @@
 package com.um.carpool.feature.rides.feed.data
 
 import com.google.firebase.Timestamp
+import com.um.carpool.core.model.PickupPoint
 import com.um.carpool.core.model.Ride
 import com.um.carpool.core.model.RideStatus
 import java.util.Date
@@ -27,7 +28,13 @@ object RideDocumentMapper {
         estimatedDistanceKm = data.number("estimatedDistanceKm"),
         baseFuelCostRm = data.number("baseFuelCostRm"),
         genderPreference = data.string("genderPreference"),
-        status = RideStatus.fromFirestore(data["status"] as? String)
+        status = RideStatus.fromFirestore(data["status"] as? String),
+        pickupLocation = (data["pickupLocation"] as? Map<*, *>)?.let { point ->
+            PickupPoint.from(
+                (point["latitude"] as? Number)?.toDouble(),
+                (point["longitude"] as? Number)?.toDouble()
+            )
+        }
     )
 
     private fun Map<String, Any?>.string(key: String): String = this[key] as? String ?: ""

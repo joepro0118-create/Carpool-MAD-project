@@ -126,6 +126,10 @@ Drivers open a ride from **My Rides** and tap **Start ride** to close booking. *
 
 Before the driver starts a ride, passengers can tap **Cancel booking** to release their seat, and drivers can tap **Cancel ride** to withdraw the offer. Booked passengers can still open a driver-cancelled ride in **My Rides** and see its status.
 
+In **My Rides**, open a ride and tap **Pickup map**. The driver places the fixed pickup pin by tapping the map or choosing **Use my current location**. Sharing is opt-in and runs while the card is in the foreground. The driver sees sharing passengers, while a booked passenger sees their own position and the driver's. The driver can check in each passenger from this card. Check-in, starting the ride, and cancellation revoke the corresponding access. A location becomes unavailable after 25 seconds without an update. The private `pickupLocations` collection is callable-only. A Firestore TTL policy on its `expiresAt` field can also remove expired records left when a device goes offline.
+
+Starting the ride opens **Trip map** for the driver and for passengers viewing that ride. Ongoing rides also open the map from **My Rides**. It displays the pickup, destination and driving route when Google Routes is configured. **Open route in Google Maps** is available when the in-app route cannot load. The driver can complete the ride from the map.
+
 The `updateRideLifecycle` callable verifies the driver's ownership and completes the ride and its private event in one transaction. The event records the road distance and the passenger IDs from existing bookings. The carbon function credits a shared trip once and updates personal and faculty totals together. Trips without a booked passenger earn zero credit.
 
 Use `./gradlew testDebugUnitTest` and `./gradlew connectedDebugAndroidTest` for Android checks, and `npm --prefix functions ci` followed by `npm --prefix functions test` for the backend. To include the Firestore rules and carbon transaction checks, start the Firestore emulator and set `FIRESTORE_EMULATOR_HOST` to its loopback address before running the backend tests.

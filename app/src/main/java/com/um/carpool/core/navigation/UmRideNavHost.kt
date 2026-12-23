@@ -9,6 +9,8 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.um.carpool.core.model.Ride
+import com.um.carpool.core.model.RideStatus
 import com.um.carpool.feature.ai_sdg.ui.CommuteSearchRoute
 import com.um.carpool.feature.ai_sdg.ui.SDG13DashboardRoute
 import com.um.carpool.feature.auth.ui.AuthFlowHost
@@ -19,6 +21,7 @@ import com.um.carpool.feature.cost_safety.ui.ActiveRideScreen
 import com.um.carpool.feature.rides.booking.ui.MyRidesRoute
 import com.um.carpool.feature.rides.booking.ui.PostRideRoute
 import com.um.carpool.feature.rides.booking.ui.RideDetailRoute
+import com.um.carpool.feature.rides.pickup.PickupRoute
 import com.um.carpool.feature.rides.feed.ui.RideFeedRoute
 
 /** The app's navigation graph. Use [UmRideRoutes] for route names. */
@@ -47,7 +50,10 @@ fun UmRideNavHost(
             MyRidesRoute(
                 userId = authState.authenticatedUid,
                 isDriver = authState.userProfile?.vehicleInfo != null,
-                onRideClick = { ride -> navController.navigate(UmRideRoutes.rideDetail(ride.id)) }
+                onRideClick = { ride ->
+                    if (ride.status == RideStatus.IN_PROGRESS) navController.openTripMap(ride)
+                    else navController.navigate(UmRideRoutes.rideDetail(ride.id))
+                }
             )
         }
 
@@ -103,19 +109,18 @@ fun UmRideNavHost(
         ) { backStackEntry ->
             RideDetailRoute(
                 rideId = backStackEntry.arguments?.getString(UmRideRoutes.RIDE_ID_ARG).orEmpty(),
-                onOpenRideTools = { ride ->
-                    val capacity = ride.totalSeats.coerceIn(1, 6)
-                    val passengers = ride.bookedSeats.coerceIn(1, capacity)
-                    navController.navigate(
-                        UmRideRoutes.rideTools(
-                            pickup = ride.originFaculty,
-                            destination = ride.destinationZone,
-                            driverName = ride.driverName,
-                            capacity = capacity,
-                            passengers = passengers
-                        )
-                    )
-                }
+                onOpenPickup = navController::openTripMap,
+                onOpenRideTools = navController::openTripTools
+            )
+        }
+
+        composable(
+            route = UmRideRoutes.RIDE_PICKUP,
+            arguments = listOf(navArgument(UmRideRoutes.RIDE_ID_ARG) { type = NavType.StringType })
+        ) { entry ->
+            PickupRoute(
+                entry.arguments?.getString(UmRideRoutes.RIDE_ID_ARG).orEmpty(),
+                onOpenRideTools = navController::openTripTools
             )
         }
 
@@ -145,4 +150,21 @@ fun UmRideNavHost(
             )
         }
     }
+}
+
+private fun NavHostController.openTripMap(ride: Ride) {
+    navigate(UmRideRoutes.ridePickup(ride.id)) { launchSingleTop = true }
+}
+
+private fun NavHostController.openTripTools(ride: Ride) {
+    val capacity = ride.totalSeats.coerceIn(1, 6)
+    navigate(
+        UmRideRoutes.rideTools(
+            pickup = ride.originFaculty,
+            destination = ride.destinationZone,
+            driverName = ride.driverName,
+            capacity = capacity,
+            passengers = ride.bookedSeats.coerceIn(1, capacity)
+        )
+    )
 }

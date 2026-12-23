@@ -22,11 +22,13 @@ object UmRideRoutes {
 
     const val RIDE_ID_ARG = "rideId"
     const val RIDE_DETAIL = "rides/detail/{$RIDE_ID_ARG}"
+    const val RIDE_PICKUP = "rides/pickup/{$RIDE_ID_ARG}"
 
     const val RIDE_TOOLS =
         "rides/tools?pickup={pickup}&destination={destination}&driver={driver}&plate={plate}&capacity={capacity}&passengers={passengers}"
 
     fun rideDetail(rideId: String): String = "rides/detail/$rideId"
+    fun ridePickup(rideId: String): String = "rides/pickup/$rideId"
 
     fun rideTools(
         pickup: String = "",

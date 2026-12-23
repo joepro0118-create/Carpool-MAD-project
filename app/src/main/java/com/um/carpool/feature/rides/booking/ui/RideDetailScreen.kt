@@ -25,13 +25,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.um.carpool.core.common.Resource
 import com.um.carpool.core.model.Ride
@@ -55,9 +60,30 @@ fun RideDetailRoute(
     rideId: String,
     modifier: Modifier = Modifier,
     onOpenRideTools: ((Ride) -> Unit)? = null,
+    onOpenPickup: ((Ride) -> Unit)? = null,
     viewModel: BookingViewModel = koinViewModel(key = rideId) { parametersOf(rideId) }
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val ride = state.ride.dataOrNull()
+    val isParticipant = state.isMyRide || state.isBookedByMe
+    var watchingRide by remember(rideId) { mutableStateOf(false) }
+    var sawPickup by remember(rideId) { mutableStateOf(false) }
+    LifecycleResumeEffect(rideId) {
+        watchingRide = true
+        onPauseOrDispose {
+            watchingRide = false
+            sawPickup = false
+        }
+    }
+    LaunchedEffect(watchingRide, ride?.status, isParticipant) {
+        if (!watchingRide) return@LaunchedEffect
+        if (ride?.status?.isBeforeStart == true) {
+            sawPickup = true
+        } else if (ride?.status == RideStatus.IN_PROGRESS && sawPickup && isParticipant) {
+            sawPickup = false
+            onOpenPickup?.invoke(ride)
+        }
+    }
     RideDetailScreen(
         state = state,
         onBookSeat = viewModel::onBookSeatClicked,
@@ -68,6 +94,7 @@ fun RideDetailRoute(
         onConfirmLifecycle = viewModel::onConfirmLifecycleAction,
         onDismissLifecycle = viewModel::onDismissLifecycleDialog,
         onOpenRideTools = onOpenRideTools,
+        onOpenPickup = onOpenPickup,
         modifier = modifier
     )
 }
@@ -83,7 +110,8 @@ fun RideDetailScreen(
     onConfirmLifecycle: (Double?) -> Unit,
     onDismissLifecycle: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenRideTools: ((Ride) -> Unit)? = null
+    onOpenRideTools: ((Ride) -> Unit)? = null,
+    onOpenPickup: ((Ride) -> Unit)? = null
 ) {
     when (val rideState = state.ride) {
         Resource.Loading -> LoadingStateView(modifier = modifier, message = "Loading ride...")
@@ -104,6 +132,7 @@ fun RideDetailScreen(
             RideDetailContent(
                 ride = ride,
                 onOpenRideTools = onOpenRideTools.takeUnless { cancelled },
+                onOpenPickup = onOpenPickup.takeIf { state.isMyRide || state.isBookedByMe },
                 modifier = modifier
             ) {
                 Column(
@@ -176,6 +205,7 @@ fun bookingActionFor(ride: Ride, state: RideDetailUiState): BookingAction = when
 private fun RideDetailContent(
     ride: Ride,
     onOpenRideTools: ((Ride) -> Unit)? = null,
+    onOpenPickup: ((Ride) -> Unit)? = null,
     modifier: Modifier = Modifier,
     rideAction: @Composable () -> Unit
 ) {
@@ -214,6 +244,14 @@ private fun RideDetailContent(
                             modifier = Modifier.size(20.dp)
                         )
                     }
+                }
+            }
+
+            if (onOpenPickup != null) {
+                OutlinedButton(onClick = { onOpenPickup(ride) }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                    val showsTrip = ride.status == RideStatus.IN_PROGRESS || ride.status == RideStatus.COMPLETED
+                    Text(if (showsTrip) "Trip map" else "Pickup map")
                 }
             }
 
