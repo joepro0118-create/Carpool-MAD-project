@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,7 +26,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -49,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,7 +55,10 @@ import com.um.carpool.core.model.RideCatalog
 import com.um.carpool.core.presentation.EmptyStateView
 import com.um.carpool.core.presentation.ErrorStateView
 import com.um.carpool.core.presentation.LoadingStateView
+import com.um.carpool.core.ui.ChoiceChip
 import com.um.carpool.core.ui.PrimaryButton
+import com.um.carpool.core.ui.SectionCard
+import com.um.carpool.core.ui.UmRideTheme
 import com.um.carpool.feature.auth.domain.model.CampusCatalog
 import com.um.carpool.feature.auth.domain.model.UserProfile
 import com.um.carpool.feature.auth.domain.model.VehicleInfo
@@ -175,76 +175,75 @@ private fun PostRideForm(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(horizontal = 20.dp, vertical = 12.dp)
             .testTag("post_ride_form"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SelectField(
-            label = "Pickup faculty",
-            icon = Icons.Default.School,
-            selected = state.pickupFaculty,
-            options = RideCatalog.PICKUP_FACULTIES,
-            error = state.errors.pickupFaculty,
-            onSelected = onPickupFacultySelected
-        )
-        SelectField(
-            label = "Destination",
-            icon = Icons.Default.Place,
-            selected = state.destination,
-            options = RideCatalog.DESTINATION_CORRIDORS,
-            error = state.errors.destination,
-            onSelected = onDestinationSelected
-        )
-
-        SectionLabel("Departure")
-        OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(
-                text = state.departureDate?.format(dateFormatter) ?: "Choose date",
-                modifier = Modifier.padding(start = 8.dp)
+        SectionCard(title = "Route") {
+            SelectField(
+                label = "Pickup faculty",
+                icon = Icons.Default.School,
+                selected = state.pickupFaculty,
+                options = RideCatalog.PICKUP_FACULTIES,
+                error = state.errors.pickupFaculty,
+                onSelected = onPickupFacultySelected
+            )
+            SelectField(
+                label = "Destination",
+                icon = Icons.Default.Place,
+                selected = state.destination,
+                options = RideCatalog.DESTINATION_CORRIDORS,
+                error = state.errors.destination,
+                onSelected = onDestinationSelected
             )
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RideCatalog.DISMISSAL_SLOTS.forEach { slot ->
-                val slotTime = LocalTime.of(slot.hourOfDay, 0)
-                FilterChip(
-                    selected = state.departureTime == slotTime,
-                    onClick = { onTimeSelected(slotTime) },
-                    label = { Text(slot.label) }
-                )
-            }
-            val customTime = state.departureTime?.takeIf { time ->
-                RideCatalog.DISMISSAL_SLOTS.none { it.hourOfDay == time.hour && time.minute == 0 }
-            }
-            FilterChip(
-                selected = customTime != null,
-                onClick = { showTimePicker = true },
-                label = { Text(customTime?.format(timeFormatter) ?: "Other time") },
-                leadingIcon = { Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(18.dp)) }
-            )
-        }
-        state.errors.departure?.let { ErrorText(it) }
 
-        SectionLabel("Seats offered")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            (1..state.maxSeats).forEach { count ->
-                FilterChip(
-                    selected = state.seats == count,
-                    onClick = { onSeatsSelected(count) },
-                    label = { Text(count.toString()) }
+        SectionCard(title = "Departure") {
+            OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(
+                    text = state.departureDate?.format(dateFormatter) ?: "Choose date",
+                    modifier = Modifier.padding(start = 8.dp)
                 )
             }
-        }
-        state.errors.seats?.let { ErrorText(it) }
-
-        SectionLabel("Who can join")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CampusCatalog.GENDER_PREFERENCES.forEach { preference ->
-                FilterChip(
-                    selected = state.genderPreference == preference,
-                    onClick = { onGenderPreferenceSelected(preference) },
-                    label = { Text(preference) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RideCatalog.DISMISSAL_SLOTS.forEach { slot ->
+                    val slotTime = LocalTime.of(slot.hourOfDay, 0)
+                    ChoiceChip(slot.label, state.departureTime == slotTime, { onTimeSelected(slotTime) })
+                }
+                val customTime = state.departureTime?.takeIf { time ->
+                    RideCatalog.DISMISSAL_SLOTS.none { it.hourOfDay == time.hour && time.minute == 0 }
+                }
+                ChoiceChip(
+                    label = customTime?.format(timeFormatter) ?: "Other time",
+                    selected = customTime != null,
+                    onClick = { showTimePicker = true },
+                    leadingIcon = {
+                        Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
                 )
+            }
+            state.errors.departure?.let { ErrorText(it) }
+        }
+
+        SectionCard(title = "Seats offered") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (1..state.maxSeats).forEach { count ->
+                    ChoiceChip(count.toString(), state.seats == count, { onSeatsSelected(count) })
+                }
+            }
+            state.errors.seats?.let { ErrorText(it) }
+        }
+
+        SectionCard(title = "Who can join") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CampusCatalog.GENDER_PREFERENCES.forEach { preference ->
+                    ChoiceChip(
+                        label = preference,
+                        selected = state.genderPreference == preference,
+                        onClick = { onGenderPreferenceSelected(preference) }
+                    )
+                }
             }
         }
 
@@ -386,11 +385,6 @@ private fun DepartureTimePickerDialog(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
-    Text(text = text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-}
-
-@Composable
 private fun ErrorText(text: String) {
     Text(text = text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 }
@@ -398,7 +392,7 @@ private fun ErrorText(text: String) {
 @Preview(showBackground = true, heightDp = 800)
 @Composable
 private fun PostRideScreenPreview() {
-    MaterialTheme {
+    UmRideTheme {
         PostRideScreen(
             state = PostRideUiState(
                 profile = Resource.Success(
@@ -431,7 +425,7 @@ private fun PostRideScreenPreview() {
 @Preview(showBackground = true, heightDp = 400)
 @Composable
 private fun PostRideNoVehiclePreview() {
-    MaterialTheme {
+    UmRideTheme {
         PostRideScreen(
             state = PostRideUiState(profile = Resource.Success(UserProfile(uid = "u1", fullName = "Aisyah"))),
             onRetryProfile = {},

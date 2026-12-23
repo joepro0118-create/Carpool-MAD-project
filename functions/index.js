@@ -6,17 +6,23 @@ const { HttpsError, onCall } = require("firebase-functions/v2/https");
 const logger = require("firebase-functions/logger");
 const { creditCompletedRide } = require("./carbon");
 const { parseWithGemini } = require("./commute");
+const { changeRideStatus } = require("./ride-lifecycle");
 
 initializeApp();
 
 const geminiKey = defineSecret("GEMINI_API_KEY");
 
-exports.parseCommute = onCall({ secrets: [geminiKey], maxInstances: 3, timeoutSeconds: 10 }, async (event) => {
+function verifiedStudentUid(event) {
   const email = event.auth?.token.email;
-  if (!event.auth?.token.email_verified || typeof email !== "string" ||
+  if (!event.auth?.uid || !event.auth.token.email_verified || typeof email !== "string" ||
       !/^[^@]+@siswa\.um\.edu\.my$/i.test(email)) {
     throw new HttpsError("permission-denied", "Sign in with a verified UM student account.");
   }
+  return event.auth.uid;
+}
+
+exports.parseCommute = onCall({ secrets: [geminiKey], maxInstances: 3, timeoutSeconds: 10 }, async (event) => {
+  verifiedStudentUid(event);
   const prompt = typeof event.data?.prompt === "string" ? event.data.prompt.trim() : "";
   if (!prompt || prompt.length > 300) {
     throw new HttpsError("invalid-argument", "Enter a commute request of at most 300 characters.");
@@ -26,6 +32,11 @@ exports.parseCommute = onCall({ secrets: [geminiKey], maxInstances: 3, timeoutSe
   } catch {
     throw new HttpsError("unavailable", "Online commute parsing is temporarily unavailable.");
   }
+});
+
+exports.updateRideLifecycle = onCall(async (event) => {
+  const uid = verifiedStudentUid(event);
+  return changeRideStatus(getFirestore(), FieldValue, uid, event.data);
 });
 
 exports.creditRideCarbon = onDocumentWritten({ document: "completedRideEvents/{rideId}", retry: true }, async (event) => {

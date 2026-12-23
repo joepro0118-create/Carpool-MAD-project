@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.LinearProgressIndicator
@@ -27,6 +28,7 @@ import com.um.carpool.core.common.Resource
 import com.um.carpool.core.model.Ride
 import com.um.carpool.core.model.RideCatalog
 import com.um.carpool.core.ui.PrimaryButton
+import com.um.carpool.core.ui.SectionCard
 import com.um.carpool.feature.ai_sdg.data.GeminiRideAssistant
 import com.um.carpool.feature.ai_sdg.data.ParsedCommute
 import com.um.carpool.feature.rides.feed.domain.CAMPUS_ZONE
@@ -118,45 +120,55 @@ internal fun CommuteSearchScreen(
     var query by rememberSaveable { mutableStateOf("") }
     val criteria = parsed?.criteria
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize().imePadding(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it.take(GeminiRideAssistant.MAX_PROMPT_LENGTH) },
-                label = { Text("Describe your commute") },
-                placeholder = { Text("From FSKTM to Section 17 at 5pm") },
-                enabled = !parsing,
-                maxLines = 4,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-        item {
-            PrimaryButton(enabled = query.isNotBlank() && !parsing, onClick = { onSearch(query) }) {
-                Text("Find rides")
+            SectionCard {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it.take(GeminiRideAssistant.MAX_PROMPT_LENGTH) },
+                    label = { Text("Describe your commute") },
+                    placeholder = { Text("From FSKTM to Section 17 at 5pm") },
+                    enabled = !parsing,
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                PrimaryButton(
+                    onClick = { onSearch(query) },
+                    enabled = query.isNotBlank() && !parsing,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Find rides")
+                }
             }
         }
         if (parsing) item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
         if (parsed != null && criteria != null) {
             item {
-                Text(if (parsed.usedGemini) "Parsed with Gemini" else "Parsed on this device",
-                    style = MaterialTheme.typography.labelLarge)
-            }
-            if (!criteria.complete) {
-                val missing = listOfNotNull(
-                    "a pickup faculty".takeIf { criteria.origin == null },
-                    "a destination".takeIf { criteria.destination == null },
-                    "one departure time".takeIf { criteria.time == null }
-                )
-                item { Text("Add ${missing.joinToString(" and ")} to find rides.") }
-            } else {
-                item {
-                    Text("${criteria.origin} → ${criteria.destination}", style = MaterialTheme.typography.titleMedium)
-                    val label = requestedDeparture?.let(windowTime::format) ?: criteria.time?.format(searchTime).orEmpty()
-                    Text("$label MYT · ±${RideCatalog.SLOT_WINDOW_MINUTES} minutes")
+                SectionCard {
+                    Text(
+                        if (parsed.usedGemini) "Parsed with Gemini" else "Parsed on this device",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (criteria.complete) {
+                        Text("${criteria.origin} → ${criteria.destination}", style = MaterialTheme.typography.titleLarge)
+                        val label = requestedDeparture?.let(windowTime::format) ?: criteria.time?.format(searchTime).orEmpty()
+                        Text("$label MYT · ±${RideCatalog.SLOT_WINDOW_MINUTES} minutes")
+                    } else {
+                        val missing = listOfNotNull(
+                            "a pickup faculty".takeIf { criteria.origin == null },
+                            "a destination".takeIf { criteria.destination == null },
+                            "one departure time".takeIf { criteria.time == null }
+                        )
+                        Text("Add ${missing.joinToString(" and ")} to find rides.")
+                    }
                 }
+            }
+            if (criteria.complete) {
                 when (matches) {
                     Resource.Loading -> item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
                     is Resource.Error -> item {

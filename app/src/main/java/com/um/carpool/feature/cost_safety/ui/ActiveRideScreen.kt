@@ -15,14 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,9 +24,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +48,8 @@ import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.um.carpool.BuildConfig
+import com.um.carpool.core.ui.RideTopBar
+import com.um.carpool.core.ui.SectionCard
 import com.um.carpool.feature.cost_safety.data.CurrentPosition
 import com.um.carpool.feature.cost_safety.data.EmergencySOSManager
 import com.um.carpool.feature.cost_safety.data.GoogleRideRoutes
@@ -67,7 +63,6 @@ import kotlinx.coroutines.launch
 
 private enum class LocationAction { SOS, SHARE }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActiveRideScreen(initialRide: ActiveRide, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -159,13 +154,9 @@ fun ActiveRideScreen(initialRide: ActiveRide, onBack: () -> Unit) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = { Text("Ride tools") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            RideTopBar(
+                title = "Ride tools",
+                onBack = onBack,
                 actions = {
                     TextButton(onClick = {
                         position = null
@@ -178,87 +169,95 @@ fun ActiveRideScreen(initialRide: ActiveRide, onBack: () -> Unit) {
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).imePadding()
-                .verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("Route", style = MaterialTheme.typography.titleLarge)
-            RideField("Pickup point", pickup, {
-                pickup = it
-                changeRoute()
-            }, enabled = !routeLoading)
-            RideField("Destination", destination, {
-                destination = it
-                changeRoute()
-            }, enabled = !routeLoading)
-            if (routes.isConfigured) {
-                Button(
-                    enabled = canRoute && !routeLoading,
-                    onClick = {
-                        routeLoading = true
-                        routeError = null
-                        scope.launch {
-                            try {
-                                val result = routes.load(ride.pickup, ride.destination)
-                                loadedRoute = result
-                                distance = result.distanceKm.toPlainString()
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                routeError = "Driving route unavailable. Check the addresses or enter the road distance."
-                            } finally {
-                                routeLoading = false
+            SectionCard(title = "Route") {
+                RideField("Pickup point", pickup, {
+                    pickup = it
+                    changeRoute()
+                }, enabled = !routeLoading)
+                RideField("Destination", destination, {
+                    destination = it
+                    changeRoute()
+                }, enabled = !routeLoading)
+                if (routes.isConfigured) {
+                    Button(
+                        enabled = canRoute && !routeLoading,
+                        onClick = {
+                            routeLoading = true
+                            routeError = null
+                            scope.launch {
+                                try {
+                                    val result = routes.load(ride.pickup, ride.destination)
+                                    loadedRoute = result
+                                    distance = result.distanceKm.toPlainString()
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    routeError = "Driving route unavailable. Check the addresses or enter the road distance."
+                                } finally {
+                                    routeLoading = false
+                                }
                             }
                         }
-                    }
-                ) { Text("Load driving route") }
-            }
-            if (routeLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            routeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            val route = loadedRoute
-            if (route != null && BuildConfig.MAPS_API_KEY.isNotBlank()) {
-                ActiveRideMapScreen(route, ride.pickup, ride.destination)
-            }
-            if (route != null) {
-                Text("Google route distance ${route.distanceKm.toPlainString()} km")
-            }
-            if (canRoute) {
-                OutlinedButton(onClick = {
-                    if (!safety.openDirections(RideMessages.routeLink(ride))) report("No maps app or browser is available.")
-                }) { Text("Open in Google Maps") }
-            }
-
-            Text("Fuel and toll split", style = MaterialTheme.typography.titleLarge)
-            RideField("Road distance (km)", distance, { distance = it }, decimal = true)
-            RideField("Tolls (RM)", tolls, { tolls = it }, decimal = true)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { passengers-- }, enabled = passengers > 0) { Text("− Passenger") }
-                OutlinedButton(onClick = { passengers++ }, enabled = passengers < capacity) { Text("+ Passenger") }
-            }
-            Text("1 driver + $passengers ${if (passengers == 1) "passenger" else "passengers"}")
-            val km = amountOrNull(distance)
-            val toll = if (tolls.isBlank()) BigDecimal.ZERO else amountOrNull(tolls)
-            if (km != null && toll != null) {
-                val cost = CostCalculator.calculate(km, toll, passengers)
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Estimated share RM ${cost.perPersonRm.toPlainString()}",
-                            style = MaterialTheme.typography.titleMedium)
-                        Text("Fuel RM ${cost.fuelRm.toPlainString()} · Tolls RM ${cost.tollsRm.toPlainString()}")
-                        Text("Trip total RM ${cost.totalRm.toPlainString()}")
-                    }
+                    ) { Text("Load driving route") }
                 }
-            } else if (distance.isNotBlank() || toll == null) {
-                Text("Enter a valid distance and toll amount to see the split.")
+                if (routeLoading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                routeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                val route = loadedRoute
+                if (route != null && BuildConfig.MAPS_API_KEY.isNotBlank()) {
+                    ActiveRideMapScreen(route, ride.pickup, ride.destination)
+                }
+                if (route != null) {
+                    Text("Google route distance ${route.distanceKm.toPlainString()} km")
+                }
+                if (canRoute) {
+                    OutlinedButton(onClick = {
+                        if (!safety.openDirections(RideMessages.routeLink(ride))) report("No maps app or browser is available.")
+                    }) { Text("Open in Google Maps") }
+                }
             }
 
-            Text("Share trip", style = MaterialTheme.typography.titleLarge)
-            RideField("Driver name (optional)", driver, { driver = it })
-            RideField("Vehicle plate (optional)", plate, { plate = it })
-            OutlinedButton(enabled = canRoute && pendingLocation == null, onClick = { showShare = true }) {
-                Text("Share trip details")
+            SectionCard(title = "Fuel and toll split") {
+                RideField("Road distance (km)", distance, { distance = it }, decimal = true)
+                RideField("Tolls (RM)", tolls, { tolls = it }, decimal = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { passengers-- }, enabled = passengers > 0) { Text("− Passenger") }
+                    OutlinedButton(onClick = { passengers++ }, enabled = passengers < capacity) { Text("+ Passenger") }
+                }
+                Text("1 driver + $passengers ${if (passengers == 1) "passenger" else "passengers"}")
+                val km = amountOrNull(distance)
+                val toll = if (tolls.isBlank()) BigDecimal.ZERO else amountOrNull(tolls)
+                if (km != null && toll != null) {
+                    val cost = CostCalculator.calculate(km, toll, passengers)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    ) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Estimated share RM ${cost.perPersonRm.toPlainString()}",
+                                style = MaterialTheme.typography.titleMedium)
+                            Text("Fuel RM ${cost.fuelRm.toPlainString()} · Tolls RM ${cost.tollsRm.toPlainString()}")
+                            Text("Trip total RM ${cost.totalRm.toPlainString()}")
+                        }
+                    }
+                } else if (distance.isNotBlank() || toll == null) {
+                    Text("Enter a valid distance and toll amount to see the split.")
+                }
             }
-            if (pendingLocation == LocationAction.SHARE) {
-                Text("Getting your current location…")
+
+            SectionCard(title = "Share trip") {
+                RideField("Driver name (optional)", driver, { driver = it })
+                RideField("Vehicle plate (optional)", plate, { plate = it })
+                OutlinedButton(enabled = canRoute && pendingLocation == null, onClick = { showShare = true }) {
+                    Text("Share trip details")
+                }
+                if (pendingLocation == LocationAction.SHARE) {
+                    Text("Getting your current location…")
+                }
             }
         }
     }

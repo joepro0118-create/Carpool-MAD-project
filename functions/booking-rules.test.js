@@ -3,7 +3,9 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { assertFails, assertSucceeds, initializeTestEnvironment } = require("@firebase/rules-unit-testing");
-const { doc, getDoc, runTransaction, serverTimestamp, setDoc, updateDoc } = require("firebase/firestore");
+const {
+  collectionGroup, deleteDoc, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, updateDoc, where,
+} = require("firebase/firestore");
 
 const emulatorAddress = /^127\.0\.0\.1:(\d+)$/.exec(process.env.FIRESTORE_EMULATOR_HOST ?? "");
 
@@ -48,6 +50,8 @@ test("dev Firestore rules keep ride reservations atomic and carbon credits serve
     };
     await assertFails(setDoc(doc(unverified, "rides", "unverified"), { ...ride, driverId: "unverified" }));
     await assertSucceeds(setDoc(doc(driver, "rides", "campus-ride"), ride));
+    await assertFails(updateDoc(doc(driver, "rides", "campus-ride"), { status: "IN_PROGRESS" }));
+    await assertFails(updateDoc(doc(driver, "rides", "campus-ride"), { status: "CANCELLED" }));
 
     const rideRef = doc(rider, "rides", "campus-ride");
     const bookingRef = doc(rider, "rides", "campus-ride", "bookings", "rider");
@@ -76,7 +80,17 @@ test("dev Firestore rules keep ride reservations atomic and carbon credits serve
     assert.equal((await getDoc(rideRef)).get("availableSeats"), 0);
     assert.equal((await getDoc(rideRef)).get("status"), "FULL");
     assert.equal((await getDoc(bookingRef)).get("riderId"), "rider");
+    await assertFails(deleteDoc(bookingRef));
+    await assertFails(updateDoc(rideRef, { availableSeats: 1, status: "OPEN" }));
     await assertFails(getDoc(doc(driver, "rides", "campus-ride", "bookings", "rider")));
+
+    const bookingsForRider = (database) =>
+      query(collectionGroup(database, "bookings"), where("riderId", "==", "rider"));
+    const ownBookings = await assertSucceeds(getDocs(bookingsForRider(rider)));
+    assert.deepEqual(ownBookings.docs.map((booking) => booking.ref.path), [bookingRef.path]);
+    await assertFails(getDocs(bookingsForRider(driver)));
+    await assertFails(getDocs(collectionGroup(rider, "bookings")));
+    await assertFails(getDocs(bookingsForRider(environment.unauthenticatedContext().firestore())));
   });
 
   await t.test("profile edits retain server carbon totals and completion events stay private", async () => {

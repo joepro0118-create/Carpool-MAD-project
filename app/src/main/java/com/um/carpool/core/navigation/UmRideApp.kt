@@ -1,29 +1,31 @@
 package com.um.carpool.core.navigation
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.um.carpool.core.ui.RideTopBar
 import com.um.carpool.feature.auth.ui.AuthFlowHost
 import com.um.carpool.feature.auth.ui.AuthScreenStep
 import com.um.carpool.feature.auth.ui.AuthViewModel
@@ -52,7 +54,6 @@ fun UmRideApp(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UmRideMainScaffold(
     authViewModel: AuthViewModel,
@@ -70,37 +71,44 @@ fun UmRideMainScaffold(
     Scaffold(
         topBar = {
             when {
-                currentTab?.showsShellTopBar == true -> CenterAlignedTopAppBar(
-                    title = { Text(currentTab.title, fontWeight = FontWeight.SemiBold) },
-                    actions = {
-                        if (currentTab == TopLevelDestination.RIDES) {
-                            TextButton(onClick = {
-                                navController.navigate(UmRideRoutes.COMMUTE_SEARCH) { launchSingleTop = true }
-                            }) { Text("Commute search") }
-                        }
-                    }
-                )
-
-                detailTitle != null -> CenterAlignedTopAppBar(
-                    title = { Text(detailTitle, fontWeight = FontWeight.SemiBold) },
-                    navigationIcon = {
-                        IconButton(onClick = { navController.popBackStack() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    }
+                currentTab?.showsShellTopBar == true -> RideTopBar(currentTab.title)
+                detailTitle != null -> RideTopBar(
+                    title = detailTitle,
+                    onBack = { navController.popBackStack() }
                 )
             }
         },
         bottomBar = {
-            NavigationBar(modifier = Modifier.testTag("bottom_nav")) {
-                TopLevelDestination.entries.forEach { destination ->
-                    val selected = currentDestination?.hierarchy?.any { it.route == destination.route } == true
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { navController.navigateToTab(destination) },
-                        icon = { Icon(destination.icon, contentDescription = null) },
-                        label = { Text(destination.label) }
-                    )
+            val colors = MaterialTheme.colorScheme
+            Surface(
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = colors.surfaceContainerLow,
+                border = BorderStroke(1.dp, colors.outlineVariant)
+            ) {
+                NavigationBar(
+                    modifier = Modifier.height(68.dp).testTag("bottom_nav"),
+                    containerColor = colors.surfaceContainerLow,
+                    windowInsets = WindowInsets(0, 0, 0, 0)
+                ) {
+                    TopLevelDestination.entries.forEach { destination ->
+                        val selected = currentDestination?.hierarchy?.any { it.route == destination.route } == true
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { navController.navigateToTab(destination) },
+                            icon = { Icon(destination.icon, contentDescription = null) },
+                            label = { Text(destination.label, style = MaterialTheme.typography.labelMedium) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = colors.onPrimaryContainer,
+                                selectedTextColor = colors.primary,
+                                indicatorColor = colors.primaryContainer,
+                                unselectedIconColor = colors.onSurfaceVariant,
+                                unselectedTextColor = colors.onSurfaceVariant
+                            )
+                        )
+                    }
                 }
             }
         }

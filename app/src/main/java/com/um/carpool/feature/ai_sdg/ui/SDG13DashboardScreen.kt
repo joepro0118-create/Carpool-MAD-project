@@ -1,15 +1,13 @@
 package com.um.carpool.feature.ai_sdg.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -21,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -29,6 +28,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.um.carpool.core.common.Resource
+import com.um.carpool.core.ui.BrandCard
+import com.um.carpool.core.ui.SectionCard
 import com.um.carpool.feature.ai_sdg.data.CarbonTrackerRepositoryImpl
 import com.um.carpool.feature.ai_sdg.domain.CarbonCalculator
 import com.um.carpool.feature.ai_sdg.domain.CarbonDashboard
@@ -66,35 +67,52 @@ fun SDG13DashboardRoute(userId: String) {
 @Composable
 fun SDG13DashboardScreen(impact: Resource<CarbonDashboard>, onRetry: () -> Unit) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize().imePadding(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         when (impact) {
             Resource.Loading -> item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
             is Resource.Error -> item {
-                Text(impact.message)
-                TextButton(onClick = onRetry) { Text("Retry impact") }
+                SectionCard {
+                    Text(impact.message, style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = onRetry) { Text("Retry impact") }
+                }
             }
             is Resource.Success -> {
                 item {
                     val kg = impact.data.personalKg
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Lifetime impact", style = MaterialTheme.typography.titleMedium)
-                            Text("${formatNumber(kg)} kg CO₂ avoided",
-                                style = MaterialTheme.typography.headlineSmall)
-                            Text("${formatNumber(CarbonCalculator.treeEquivalents(kg), 3)} tree equivalents")
-                            Text("Uses the estimated annual CO₂ uptake of an urban tree.")
-                        }
+                    BrandCard {
+                        Text("Lifetime impact", style = MaterialTheme.typography.titleMedium)
+                        Text("${formatNumber(kg)} kg CO₂ avoided", style = MaterialTheme.typography.headlineMedium)
+                        Text(
+                            "${formatNumber(CarbonCalculator.treeEquivalents(kg), 3)} tree equivalents",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            "Based on the estimated annual CO₂ uptake of an urban tree.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.9f)
+                        )
                     }
                 }
-                item { Text("Inter-faculty leaderboard", style = MaterialTheme.typography.titleLarge) }
-                if (impact.data.faculties.isEmpty()) {
-                    item { Text("Faculty rankings appear after completed shared rides are credited.") }
-                }
-                itemsIndexed(impact.data.faculties, key = { _, entry -> entry.faculty }) { index, entry ->
-                    Text("${index + 1}. ${entry.faculty} · ${formatNumber(entry.kilograms)} kg CO₂")
+                item {
+                    SectionCard(title = "Inter-faculty leaderboard") {
+                        if (impact.data.faculties.isEmpty()) {
+                            Text(
+                                "Faculty rankings appear after completed shared rides are credited.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        impact.data.faculties.forEachIndexed { index, entry ->
+                            if (index > 0) HorizontalDivider()
+                            Text(
+                                "${index + 1}. ${entry.faculty} · ${formatNumber(entry.kilograms)} kg CO₂",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -109,8 +127,7 @@ private fun TripCarbonEstimate() {
     val km = distance.replace(',', '.').toBigDecimalOrNull()?.takeIf { it.signum() >= 0 }
     val count = passengers.toIntOrNull()?.takeIf { it in 0..6 }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Estimate a trip", style = MaterialTheme.typography.titleLarge)
+    SectionCard(title = "Estimate a trip") {
         OutlinedTextField(
             value = distance,
             onValueChange = { if (it.length <= 10 && DISTANCE_INPUT.matches(it)) distance = it },
@@ -129,8 +146,11 @@ private fun TripCarbonEstimate() {
         )
         if (km != null && count != null) {
             val kg = CarbonCalculator.avoidedKg(km, count)
-            Text("Estimated trip savings ${formatNumber(kg, 3)} kg CO₂",
-                style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Estimated trip savings ${formatNumber(kg, 3)} kg CO₂",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }

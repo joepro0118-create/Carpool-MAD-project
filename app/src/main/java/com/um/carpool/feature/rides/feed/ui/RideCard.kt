@@ -1,18 +1,26 @@
 package com.um.carpool.feature.rides.feed.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.EventSeat
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.outlined.EventSeat
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.TripOrigin
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -23,15 +31,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.um.carpool.core.model.Ride
-import com.um.carpool.core.ui.FacultyBadge
+import com.um.carpool.core.ui.IconBadge
 import com.um.carpool.core.ui.UmRideTheme
 import com.um.carpool.feature.rides.feed.domain.CAMPUS_ZONE
 import java.time.Instant
@@ -52,39 +58,49 @@ fun RideCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
     Card(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
             .testTag("ride_card_${ride.id}"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow, contentColor = colors.onSurface),
+        border = BorderStroke(1.dp, colors.outlineVariant)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             DriverRow(ride)
-            RouteRow(ride)
+            RideRoute(ride.originFaculty, ride.destinationZone)
             HorizontalDivider()
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconText(
-                    icon = Icons.Default.Schedule,
-                    text = formatDeparture(ride.departureEpochMillis)
-                )
-                SeatsLeftBadge(seatsLeft = ride.availableSeats)
-            }
-            IconText(
-                icon = Icons.Default.Payments,
-                text = if (ride.baseFuelCostRm > 0.0) {
-                    "Est. ${formatRinggit(ride.estimatedSplitCostRm)} per person"
-                } else {
-                    "Cost split shown after booking"
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    IconText(Icons.Outlined.Schedule, formatDeparture(ride.departureEpochMillis))
+                    IconText(
+                        icon = Icons.Outlined.Payments,
+                        text = if (ride.baseFuelCostRm > 0.0) {
+                            "Est. ${formatRinggit(ride.estimatedSplitCostRm)} per person"
+                        } else {
+                            "Cost split shown after booking"
+                        }
+                    )
                 }
-            )
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }
@@ -92,55 +108,59 @@ fun RideCard(
 @Composable
 private fun DriverRow(ride: Ride) {
     Row(
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Icon(
-            imageVector = Icons.Default.Person,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary
-        )
-        Text(
-            text = ride.driverName.ifBlank { "UM driver" },
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
-        )
-        if (ride.driverVerified) {
-            Icon(
-                imageVector = Icons.Default.Verified,
-                contentDescription = "Verified UM member",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
+        IconBadge(Icons.Outlined.Person, Modifier.size(34.dp))
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text(
+                text = ride.driverName.ifBlank { "UM driver" },
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
+            if (ride.driverVerified) {
+                Icon(
+                    imageVector = Icons.Default.Verified,
+                    contentDescription = "Verified UM member",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
+        SeatsLeftBadge(ride.availableSeats)
     }
 }
 
 @Composable
-private fun RouteRow(ride: Ride) {
+internal fun RideRoute(pickup: String, destination: String) {
+    Column {
+        RouteStop(Icons.Outlined.TripOrigin, "Pickup", pickup)
+        Box(
+            Modifier
+                .padding(start = 8.dp)
+                .width(2.dp)
+                .height(8.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant, CircleShape)
+        )
+        RouteStop(Icons.Outlined.Place, "Destination", destination)
+    }
+}
+
+@Composable
+private fun RouteStop(icon: ImageVector, label: String, location: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        FacultyBadge(
-            faculty = ride.originFaculty,
-            modifier = Modifier.weight(1f, fill = false)
-        )
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = "to",
-            modifier = Modifier.size(18.dp)
-        )
-        Text(
-            text = ride.destinationZone,
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
-        )
+        Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        Text(location, style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -168,17 +188,17 @@ private fun IconText(icon: ImageVector, text: String) {
 private fun SeatsLeftBadge(seatsLeft: Int) {
     // The last seat is highlighted so riders know to book quickly.
     val lastSeat = seatsLeft == 1
-    val container: Color =
+    val container =
         if (lastSeat) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer
-    val content: Color =
+    val content =
         if (lastSeat) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
-    Surface(color = container, contentColor = content, shape = MaterialTheme.shapes.small) {
+    Surface(color = container, contentColor = content, shape = CircleShape) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(imageVector = Icons.Default.EventSeat, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(imageVector = Icons.Outlined.EventSeat, contentDescription = null, modifier = Modifier.size(15.dp))
             Text(
                 text = if (lastSeat) "1 seat left" else "$seatsLeft seats left",
                 style = MaterialTheme.typography.labelMedium

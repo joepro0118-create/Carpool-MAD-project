@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.um.carpool.core.ui.IconBadge
 import com.um.carpool.core.ui.PrimaryButton
 
 /*
@@ -125,15 +126,15 @@ private fun MessageStateView(
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(56.dp)
+        IconBadge(
+            icon = icon,
+            modifier = Modifier.size(52.dp),
+            containerColor = iconTint.copy(alpha = 0.13f),
+            contentColor = iconTint
         )
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleLarge,
             textAlign = TextAlign.Center
         )
         Text(

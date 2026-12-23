@@ -12,12 +12,12 @@ package com.um.carpool.core.model
  * | originFaculty       | String    | One of CampusCatalog.FACULTIES                    |
  * | destinationZone     | String    | One of RideCatalog.DESTINATION_CORRIDORS          |
  * | departureTimestamp  | Timestamp | Firestore Timestamp                               |
- * | availableSeats      | Number    | Decremented atomically by Role 3's booking        |
+ * | availableSeats      | Number    | Updated atomically when a booking changes         |
  * | totalSeats          | Number    | Passenger seats offered (excludes the driver)     |
  * | estimatedDistanceKm | Number    | Filled by Role 4's distance lookup, 0 if unknown  |
  * | baseFuelCostRm      | Number    | Total trip fuel + toll cost in RM                 |
  * | genderPreference    | String    | One of CampusCatalog.GENDER_PREFERENCES           |
- * | status              | String    | OPEN, FULL, IN_PROGRESS or COMPLETED              |
+ * | status              | String    | OPEN, FULL, IN_PROGRESS, COMPLETED or CANCELLED    |
  *
  * Driver name and verification are copied onto the ride so the feed can render
  * a card from a single query instead of one extra profile read per ride.
@@ -57,7 +57,11 @@ enum class RideStatus {
     OPEN,
     FULL,
     IN_PROGRESS,
-    COMPLETED;
+    COMPLETED,
+    CANCELLED;
+
+    val isBeforeStart: Boolean
+        get() = this == OPEN || this == FULL
 
     companion object {
         /** Unknown or missing values fall back to OPEN so older documents still appear. */

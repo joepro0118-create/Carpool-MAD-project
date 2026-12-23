@@ -4,9 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.um.carpool.core.common.Resource
 import com.um.carpool.core.model.Ride
+import com.um.carpool.core.model.RideStatus
 import com.um.carpool.feature.auth.domain.repository.AuthRepository
 import com.um.carpool.feature.rides.booking.domain.BookingException
 import com.um.carpool.feature.rides.booking.domain.BookingRepository
+import com.um.carpool.feature.rides.booking.domain.RideLifecycleAction
+import com.um.carpool.feature.rides.booking.domain.RideLifecycleRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,20 +26,45 @@ sealed interface BookingDialogState {
     data class Failed(val message: String, val rideFull: Boolean) : BookingDialogState
 }
 
+data class RideLifecycleDialogState(
+    val action: RideLifecycleAction,
+    val isSubmitting: Boolean = false,
+    val errorMessage: String? = null
+)
+
 data class RideDetailUiState(
     val ride: Resource<Ride> = Resource.Loading,
     val currentUserId: String? = null,
     val isBookedByMe: Boolean = false,
-    val dialog: BookingDialogState = BookingDialogState.Hidden
+    val dialog: BookingDialogState = BookingDialogState.Hidden,
+    val lifecycleDialog: RideLifecycleDialogState? = null
 ) {
     val isMyRide: Boolean
         get() = currentUserId != null && ride.dataOrNull()?.driverId == currentUserId
+
+    val driverAction: RideLifecycleAction?
+        get() = if (!isMyRide) null else when (ride.dataOrNull()?.status) {
+            RideStatus.OPEN, RideStatus.FULL -> RideLifecycleAction.START
+            RideStatus.IN_PROGRESS -> RideLifecycleAction.COMPLETE
+            else -> null
+        }
+
+    val cancellationAction: RideLifecycleAction?
+        get() = if (ride.dataOrNull()?.status?.isBeforeStart != true) null else when {
+            isMyRide -> RideLifecycleAction.CANCEL_RIDE
+            isBookedByMe -> RideLifecycleAction.CANCEL_BOOKING
+            else -> null
+        }
+
+    fun canPerform(action: RideLifecycleAction): Boolean =
+        action == driverAction || action == cancellationAction
 }
 
 class BookingViewModel(
     private val rideId: String,
     private val bookingRepository: BookingRepository,
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val lifecycleRepository: RideLifecycleRepository
 ) : ViewModel() {
 
     private val currentUserId: String? = authRepository.getCurrentUserId()
@@ -51,7 +79,7 @@ class BookingViewModel(
         if (currentUserId != null) {
             viewModelScope.launch {
                 bookingRepository.observeIsBooked(rideId, currentUserId).collect { booked ->
-                    _uiState.update { it.copy(isBookedByMe = booked) }
+                    _uiState.update { it.copy(isBookedByMe = booked).dismissUnavailableAction() }
                 }
             }
         }
@@ -66,7 +94,10 @@ class BookingViewModel(
         rideJob?.cancel()
         rideJob = viewModelScope.launch {
             bookingRepository.observeRide(rideId).collect { ride ->
-                _uiState.update { it.copy(ride = ride) }
+                _uiState.update { current ->
+                    val updated = current.copy(ride = ride)
+                    if (ride is Resource.Success) updated.dismissUnavailableAction() else updated
+                }
             }
         }
     }
@@ -97,6 +128,51 @@ class BookingViewModel(
     fun onDismissDialog() {
         if (_uiState.value.dialog == BookingDialogState.Processing) return
         _uiState.update { it.copy(dialog = BookingDialogState.Hidden) }
+    }
+
+    fun onLifecycleActionClicked(action: RideLifecycleAction) {
+        _uiState.update { state ->
+            if (state.lifecycleDialog == null && state.canPerform(action)) {
+                state.copy(lifecycleDialog = RideLifecycleDialogState(action))
+            } else {
+                state
+            }
+        }
+    }
+
+    fun onDismissLifecycleDialog() {
+        _uiState.update { state ->
+            if (state.lifecycleDialog?.isSubmitting == true) state else state.copy(lifecycleDialog = null)
+        }
+    }
+
+    fun onConfirmLifecycleAction(distanceKm: Double?) {
+        val state = _uiState.value
+        val dialog = state.lifecycleDialog ?: return
+        if (dialog.isSubmitting || !state.canPerform(dialog.action)) return
+        _uiState.update { it.copy(lifecycleDialog = dialog.copy(isSubmitting = true, errorMessage = null)) }
+
+        viewModelScope.launch {
+            val result = lifecycleRepository.updateRideLifecycle(rideId, dialog.action, distanceKm)
+            _uiState.update { current ->
+                if (current.lifecycleDialog?.action != dialog.action) {
+                    current
+                } else {
+                    current.copy(lifecycleDialog = result.exceptionOrNull()?.let { error ->
+                        dialog.copy(errorMessage = error.message ?: "Could not update the ride. Try again.")
+                    })
+                }
+            }
+        }
+    }
+
+    private fun RideDetailUiState.dismissUnavailableAction(): RideDetailUiState {
+        val pending = lifecycleDialog ?: return this
+        return if (!pending.isSubmitting && pending.errorMessage == null && !canPerform(pending.action)) {
+            copy(lifecycleDialog = null)
+        } else {
+            this
+        }
     }
 
     private fun failed(error: Throwable) = BookingDialogState.Failed(

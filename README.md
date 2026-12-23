@@ -122,7 +122,11 @@ Run the cost, trip message, and polyline unit tests with `./gradlew testDebugUni
 
 The Firestore rules let verified Siswa accounts post rides and reserve seats. If you just followed the verification link, sign out and sign back in to refresh your session. Each reservation must create the rider's booking and decrement the ride's seat count in the same transaction.
 
-The trusted trip completion service should mark `rides/{rideId}.status` as `COMPLETED` and create `completedRideEvents/{rideId}` in the same server transaction. The private event takes `distanceKm` and `passengerIds` for confirmed passengers, excluding the driver. The carbon function credits each trip once, splits the estimate among occupants, and updates their personal totals and faculty totals together. Participant identities stay in the private event.
+Drivers open a ride from **My Rides** and tap **Start ride** to close booking. **Complete ride** asks for the road distance. Both roles can see the live status in My Rides and open the completed ride afterward.
+
+Before the driver starts a ride, passengers can tap **Cancel booking** to release their seat, and drivers can tap **Cancel ride** to withdraw the offer. Booked passengers can still open a driver-cancelled ride in **My Rides** and see its status.
+
+The `updateRideLifecycle` callable verifies the driver's ownership and completes the ride and its private event in one transaction. The event records the road distance and the passenger IDs from existing bookings. The carbon function credits a shared trip once and updates personal and faculty totals together. Trips without a booked passenger earn zero credit.
 
 Use `./gradlew testDebugUnitTest` and `./gradlew connectedDebugAndroidTest` for Android checks, and `npm --prefix functions ci` followed by `npm --prefix functions test` for the backend. To include the Firestore rules and carbon transaction checks, start the Firestore emulator and set `FIRESTORE_EMULATOR_HOST` to its loopback address before running the backend tests.
 

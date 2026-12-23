@@ -2,12 +2,15 @@ package com.um.carpool.feature.rides.booking
 
 import com.um.carpool.core.common.Resource
 import com.um.carpool.core.model.Ride
+import com.um.carpool.core.model.RideStatus
 import com.um.carpool.feature.auth.domain.model.UserProfile
 import com.um.carpool.feature.auth.domain.model.VehicleInfo
 import com.um.carpool.feature.auth.domain.repository.AuthRepository
 import com.um.carpool.feature.rides.booking.domain.BookingException
 import com.um.carpool.feature.rides.booking.domain.BookingRepository
 import com.um.carpool.feature.rides.booking.domain.RideDraft
+import com.um.carpool.feature.rides.booking.domain.RideLifecycleAction
+import com.um.carpool.feature.rides.booking.domain.RideLifecycleRepository
 import com.um.carpool.feature.rides.booking.ui.BookingAction
 import com.um.carpool.feature.rides.booking.ui.BookingDialogState
 import com.um.carpool.feature.rides.booking.ui.BookingViewModel
@@ -69,11 +72,13 @@ class BookingViewModelsTest {
         override fun logout() = Unit
     }
 
-    private class FakeBookingRepository : BookingRepository {
+    private class FakeBookingRepository : BookingRepository, RideLifecycleRepository {
         val ride = MutableStateFlow<Resource<Ride>>(Resource.Loading)
         val booked = MutableStateFlow(false)
         var postedDraft: RideDraft? = null
         var reserveResult: CompletableDeferred<Result<String>> = CompletableDeferred()
+        val lifecycleResult = CompletableDeferred<Result<Unit>>()
+        var lifecycleRequest: Triple<String, RideLifecycleAction, Double?>? = null
 
         override suspend fun postRide(draft: RideDraft): Result<String> {
             postedDraft = draft
@@ -84,6 +89,15 @@ class BookingViewModelsTest {
         override fun observeIsBooked(rideId: String, passengerId: String): Flow<Boolean> = booked
         override suspend fun reserveSeat(rideId: String, passengerId: String, passengerName: String) =
             reserveResult.await()
+
+        override suspend fun updateRideLifecycle(
+            rideId: String,
+            action: RideLifecycleAction,
+            distanceKm: Double?
+        ): Result<Unit> {
+            lifecycleRequest = Triple(rideId, action, distanceKm)
+            return lifecycleResult.await()
+        }
     }
 
     // ---------- PostRideViewModel ----------
@@ -145,7 +159,7 @@ class BookingViewModelsTest {
     @Test
     fun `booking shows progress, then success`() = runTest {
         val repo = FakeBookingRepository()
-        val vm = BookingViewModel("r1", repo, FakeAuthRepository("rider", driverProfile.copy(uid = "rider")))
+        val vm = BookingViewModel("r1", repo, FakeAuthRepository("rider", driverProfile.copy(uid = "rider")), repo)
         repo.ride.value = Resource.Success(openRide)
 
         vm.onBookSeatClicked()
@@ -165,7 +179,7 @@ class BookingViewModelsTest {
     @Test
     fun `losing the race for the last seat shows Ride full`() = runTest {
         val repo = FakeBookingRepository()
-        val vm = BookingViewModel("r1", repo, FakeAuthRepository("rider", null))
+        val vm = BookingViewModel("r1", repo, FakeAuthRepository("rider", null), repo)
         repo.ride.value = Resource.Success(openRide)
 
         vm.onBookSeatClicked()
@@ -181,17 +195,73 @@ class BookingViewModelsTest {
         val repo = FakeBookingRepository()
         repo.ride.value = Resource.Success(openRide)
 
-        val driverVm = BookingViewModel("r1", repo, FakeAuthRepository("driver", driverProfile))
+        val driverVm = BookingViewModel("r1", repo, FakeAuthRepository("driver", driverProfile), repo)
         assertEquals(BookingAction.OwnRide, bookingActionFor(openRide, driverVm.uiState.value))
 
-        val riderVm = BookingViewModel("r1", repo, FakeAuthRepository("rider", null))
+        val riderVm = BookingViewModel("r1", repo, FakeAuthRepository("rider", null), repo)
         assertEquals(BookingAction.Book, bookingActionFor(openRide, riderVm.uiState.value))
 
         repo.booked.value = true
         assertEquals(BookingAction.AlreadyBooked, bookingActionFor(openRide, riderVm.uiState.value))
 
         val fullRide = openRide.copy(availableSeats = 0)
-        val otherVm = BookingViewModel("r1", FakeBookingRepository(), FakeAuthRepository("other", null))
+        val otherRepo = FakeBookingRepository()
+        val otherVm = BookingViewModel("r1", otherRepo, FakeAuthRepository("other", null), otherRepo)
         assertEquals(BookingAction.Full, bookingActionFor(fullRide, otherVm.uiState.value))
+    }
+
+    @Test
+    fun `full rides can be started and in-progress rides can be completed by their driver`() = runTest {
+        val repo = FakeBookingRepository()
+        val driver = BookingViewModel("r1", repo, FakeAuthRepository("driver", driverProfile), repo)
+        val passenger = BookingViewModel("r1", repo, FakeAuthRepository("passenger", null), repo)
+        repo.ride.value = Resource.Success(openRide.copy(status = RideStatus.FULL, availableSeats = 0))
+        assertEquals(RideLifecycleAction.START, driver.uiState.value.driverAction)
+        passenger.onLifecycleActionClicked(RideLifecycleAction.START)
+        assertNull(passenger.uiState.value.lifecycleDialog)
+
+        repo.ride.value = Resource.Success(openRide.copy(status = RideStatus.IN_PROGRESS))
+        driver.onLifecycleActionClicked(RideLifecycleAction.COMPLETE)
+        driver.onConfirmLifecycleAction(12.0)
+        assertEquals(Triple("r1", RideLifecycleAction.COMPLETE, 12.0), repo.lifecycleRequest)
+        assertTrue(checkNotNull(driver.uiState.value.lifecycleDialog).isSubmitting)
+        driver.onDismissLifecycleDialog()
+        assertTrue(checkNotNull(driver.uiState.value.lifecycleDialog).isSubmitting)
+
+        repo.ride.value = Resource.Success(openRide.copy(status = RideStatus.COMPLETED))
+        repo.lifecycleResult.complete(Result.success(Unit))
+        assertNull(driver.uiState.value.driverAction)
+        assertNull(driver.uiState.value.lifecycleDialog)
+        assertEquals(RideStatus.COMPLETED, passenger.uiState.value.ride.dataOrNull()?.status)
+    }
+
+    @Test
+    fun `only the driver or booked passenger can cancel before the ride starts`() = runTest {
+        val repo = FakeBookingRepository()
+        val driver = BookingViewModel("r1", repo, FakeAuthRepository("driver", driverProfile), repo)
+        val passenger = BookingViewModel("r1", repo, FakeAuthRepository("passenger", null), repo)
+        repo.ride.value = Resource.Success(openRide.copy(status = RideStatus.FULL, availableSeats = 0))
+
+        assertEquals(RideLifecycleAction.CANCEL_RIDE, driver.uiState.value.cancellationAction)
+        assertNull(passenger.uiState.value.cancellationAction)
+        repo.booked.value = true
+        assertEquals(RideLifecycleAction.CANCEL_BOOKING, passenger.uiState.value.cancellationAction)
+        passenger.onLifecycleActionClicked(RideLifecycleAction.CANCEL_RIDE)
+        assertNull(passenger.uiState.value.lifecycleDialog)
+
+        passenger.onLifecycleActionClicked(RideLifecycleAction.CANCEL_BOOKING)
+        passenger.onConfirmLifecycleAction(null)
+        assertEquals(Triple("r1", RideLifecycleAction.CANCEL_BOOKING, null), repo.lifecycleRequest)
+        repo.ride.value = Resource.Success(openRide.copy(status = RideStatus.IN_PROGRESS))
+        assertNull(driver.uiState.value.cancellationAction)
+        assertNull(passenger.uiState.value.cancellationAction)
+        repo.lifecycleResult.complete(Result.failure(IllegalStateException("The ride has started.")))
+        assertEquals("The ride has started.", passenger.uiState.value.lifecycleDialog?.errorMessage)
+        passenger.onDismissLifecycleDialog()
+
+        val cancelled = openRide.copy(status = RideStatus.CANCELLED)
+        repo.ride.value = Resource.Success(cancelled)
+        assertEquals(BookingAction.Cancelled, bookingActionFor(cancelled, passenger.uiState.value))
+        assertNull(driver.uiState.value.driverAction)
     }
 }

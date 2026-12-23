@@ -88,7 +88,7 @@ service cloud.firestore {
       allow update: if verifiedCampusAccount()
         && consumesOneSeat(resource.data, request.resource.data)
         && createsOwnBooking(rideId);
-      // Trusted ride completion writes the final ride status.
+      // The trusted ride lifecycle function starts, completes, and cancels rides and bookings.
 
       match /bookings/{riderId} {
         allow get: if ownProfile(riderId);
@@ -96,6 +96,11 @@ service cloud.firestore {
           && validNewBooking(rideId, riderId, request.resource.data)
           && consumesOneSeat(get(ridePath(rideId)).data, getAfter(ridePath(rideId)).data);
       }
+    }
+
+    // My Rides queries the bookings group by the signed-in rider's ID.
+    match /{path=**}/bookings/{bookingId} {
+      allow list: if ownProfile(resource.data.riderId);
     }
 
     match /carbonFacultyTotals/{facultyId} {

@@ -17,13 +17,9 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -34,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,7 +38,12 @@ import com.um.carpool.core.model.Ride
 import com.um.carpool.core.model.RideStatus
 import com.um.carpool.core.presentation.ErrorStateView
 import com.um.carpool.core.presentation.LoadingStateView
+import com.um.carpool.core.ui.IconBadge
 import com.um.carpool.core.ui.PrimaryButton
+import com.um.carpool.core.ui.SectionCard
+import com.um.carpool.core.ui.UmRideTheme
+import com.um.carpool.feature.rides.booking.domain.RideLifecycleAction
+import com.um.carpool.feature.rides.feed.ui.RideRoute
 import com.um.carpool.feature.rides.feed.ui.formatDeparture
 import com.um.carpool.feature.rides.feed.ui.formatRinggit
 import org.koin.androidx.compose.koinViewModel
@@ -64,6 +64,9 @@ fun RideDetailRoute(
         onConfirmBooking = viewModel::onConfirmBooking,
         onDismissDialog = viewModel::onDismissDialog,
         onRetry = viewModel::retry,
+        onLifecycleAction = viewModel::onLifecycleActionClicked,
+        onConfirmLifecycle = viewModel::onConfirmLifecycleAction,
+        onDismissLifecycle = viewModel::onDismissLifecycleDialog,
         onOpenRideTools = onOpenRideTools,
         modifier = modifier
     )
@@ -76,6 +79,9 @@ fun RideDetailScreen(
     onConfirmBooking: () -> Unit,
     onDismissDialog: () -> Unit,
     onRetry: () -> Unit,
+    onLifecycleAction: (RideLifecycleAction) -> Unit,
+    onConfirmLifecycle: (Double?) -> Unit,
+    onDismissLifecycle: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenRideTools: ((Ride) -> Unit)? = null
 ) {
@@ -91,19 +97,57 @@ fun RideDetailScreen(
 
         is Resource.Success -> {
             val ride = rideState.data
+            val bookingAction = bookingActionFor(ride, state)
+            val driverAction = state.driverAction
+            val cancellationAction = state.cancellationAction
+            val cancelled = ride.status == RideStatus.CANCELLED
             RideDetailContent(
                 ride = ride,
-                action = bookingActionFor(ride, state),
-                onBookSeat = onBookSeat,
-                onOpenRideTools = onOpenRideTools,
+                onOpenRideTools = onOpenRideTools.takeUnless { cancelled },
                 modifier = modifier
-            )
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (cancelled) {
+                        Text(
+                            text = if (state.isMyRide) "You cancelled this ride." else bookingAction.label,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        PrimaryButton(
+                            onClick = { if (driverAction == null) onBookSeat() else onLifecycleAction(driverAction) },
+                            enabled = driverAction != null || bookingAction == BookingAction.Book,
+                            modifier = Modifier.fillMaxWidth()
+                                .testTag(if (driverAction == null) "book_seat_button" else "driver_ride_action")
+                        ) {
+                            Text(driverAction?.label ?: bookingAction.label)
+                        }
+                    }
+                    if (cancellationAction != null) {
+                        OutlinedButton(
+                            onClick = { onLifecycleAction(cancellationAction) },
+                            modifier = Modifier.fillMaxWidth().testTag("cancel_ride_or_booking"),
+                            shape = MaterialTheme.shapes.medium,
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            )
+                        ) {
+                            Text(cancellationAction.label)
+                        }
+                    }
+                }
+            }
             PassengerBookingDialog(
                 ride = ride,
                 state = state.dialog,
                 onConfirm = onConfirmBooking,
                 onDismiss = onDismissDialog
             )
+            state.lifecycleDialog?.let { dialog ->
+                RideLifecycleDialog(ride, dialog, state.canPerform(dialog.action), onConfirmLifecycle, onDismissLifecycle)
+            }
         }
     }
 }
@@ -114,55 +158,68 @@ enum class BookingAction(val label: String) {
     AlreadyBooked("You're booked on this ride"),
     OwnRide("This is your ride"),
     Full("Ride full"),
+    Cancelled("The driver cancelled this ride."),
     Closed("Ride no longer open")
 }
 
 fun bookingActionFor(ride: Ride, state: RideDetailUiState): BookingAction = when {
+    ride.status == RideStatus.CANCELLED -> BookingAction.Cancelled
     state.isMyRide -> BookingAction.OwnRide
     state.isBookedByMe -> BookingAction.AlreadyBooked
-    ride.status == RideStatus.FULL || ride.availableSeats <= 0 -> BookingAction.Full
+    ride.status == RideStatus.FULL -> BookingAction.Full
     ride.status != RideStatus.OPEN -> BookingAction.Closed
+    ride.availableSeats <= 0 -> BookingAction.Full
     else -> BookingAction.Book
 }
 
 @Composable
 private fun RideDetailContent(
     ride: Ride,
-    action: BookingAction,
-    onBookSeat: () -> Unit,
     onOpenRideTools: ((Ride) -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    rideAction: @Composable () -> Unit
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            SectionCard(title = "Route") {
+                RideStatusBadge(ride)
+                RideRoute(ride.originFaculty, ride.destinationZone)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    IconBadge(Icons.Default.Person, Modifier.size(36.dp))
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                        Text(
+                            "Driver",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Text(
                             text = ride.driverName.ifBlank { "UM driver" },
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.titleMedium
                         )
-                        if (ride.driverVerified) {
-                            Icon(
-                                Icons.Default.Verified,
-                                contentDescription = "Verified UM member",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
                     }
-                    HorizontalDivider()
-                    DetailRow(Icons.Default.School, "Pickup", ride.originFaculty)
-                    DetailRow(Icons.Default.Place, "Destination", ride.destinationZone)
-                    DetailRow(Icons.Default.Schedule, "Departs", formatDeparture(ride.departureEpochMillis))
+                    if (ride.driverVerified) {
+                        Icon(
+                            Icons.Default.Verified,
+                            contentDescription = "Verified UM member",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            SectionCard(title = "Trip details") {
+                DetailRow(Icons.Default.Schedule, "Departs", formatDeparture(ride.departureEpochMillis))
+                if (ride.status != RideStatus.CANCELLED) {
                     DetailRow(Icons.Default.EventSeat, "Seats left", "${ride.availableSeats} of ${ride.totalSeats}")
                     DetailRow(
                         Icons.Default.Payments,
@@ -188,16 +245,7 @@ private fun RideDetailContent(
             }
         }
 
-        PrimaryButton(
-            onClick = onBookSeat,
-            enabled = action == BookingAction.Book,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-                .testTag("book_seat_button")
-        ) {
-            Text(action.label)
-        }
+        rideAction()
         Spacer(modifier = Modifier.height(4.dp))
     }
 }
@@ -205,10 +253,10 @@ private fun RideDetailContent(
 @Composable
 private fun DetailRow(icon: ImageVector, label: String, value: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        IconBadge(icon, Modifier.size(36.dp))
         Column {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.bodyLarge)
+            Text(value, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -216,7 +264,7 @@ private fun DetailRow(icon: ImageVector, label: String, value: String) {
 @Preview(showBackground = true, heightDp = 640)
 @Composable
 private fun RideDetailScreenPreview() {
-    MaterialTheme {
+    UmRideTheme {
         RideDetailScreen(
             state = RideDetailUiState(
                 ride = Resource.Success(
@@ -239,7 +287,10 @@ private fun RideDetailScreenPreview() {
             onBookSeat = {},
             onConfirmBooking = {},
             onDismissDialog = {},
-            onRetry = {}
+            onRetry = {},
+            onLifecycleAction = {},
+            onConfirmLifecycle = {},
+            onDismissLifecycle = {}
         )
     }
 }

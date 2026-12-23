@@ -16,6 +16,7 @@ import com.um.carpool.feature.auth.ui.AuthenticatedProfileSummaryScreen
 import com.um.carpool.feature.auth.ui.AuthViewModel
 import com.um.carpool.feature.cost_safety.domain.ActiveRide
 import com.um.carpool.feature.cost_safety.ui.ActiveRideScreen
+import com.um.carpool.feature.rides.booking.ui.MyRidesRoute
 import com.um.carpool.feature.rides.booking.ui.PostRideRoute
 import com.um.carpool.feature.rides.booking.ui.RideDetailRoute
 import com.um.carpool.feature.rides.feed.ui.RideFeedRoute
@@ -34,6 +35,18 @@ fun UmRideNavHost(
     ) {
         composable(UmRideRoutes.RIDE_FEED) {
             RideFeedRoute(
+                onRideClick = { ride -> navController.navigate(UmRideRoutes.rideDetail(ride.id)) },
+                onCommuteSearch = {
+                    navController.navigate(UmRideRoutes.COMMUTE_SEARCH) { launchSingleTop = true }
+                }
+            )
+        }
+
+        composable(UmRideRoutes.MY_RIDES) {
+            val authState by authViewModel.uiState.collectAsStateWithLifecycle()
+            MyRidesRoute(
+                userId = authState.authenticatedUid,
+                isDriver = authState.userProfile?.vehicleInfo != null,
                 onRideClick = { ride -> navController.navigate(UmRideRoutes.rideDetail(ride.id)) }
             )
         }
