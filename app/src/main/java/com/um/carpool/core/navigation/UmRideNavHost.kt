@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -106,11 +107,12 @@ fun UmRideNavHost(
         composable(
             route = UmRideRoutes.RIDE_DETAIL,
             arguments = listOf(navArgument(UmRideRoutes.RIDE_ID_ARG) { type = NavType.StringType })
-        ) { backStackEntry ->
+        ) { entry ->
             RideDetailRoute(
-                rideId = backStackEntry.arguments?.getString(UmRideRoutes.RIDE_ID_ARG).orEmpty(),
+                rideId = entry.arguments?.getString(UmRideRoutes.RIDE_ID_ARG).orEmpty(),
                 onOpenPickup = navController::openTripMap,
-                onOpenRideTools = navController::openTripTools
+                onOpenRideTools = navController::openTripTools,
+                onTripCompleted = { navController.returnToRides(entry) }
             )
         }
 
@@ -120,7 +122,8 @@ fun UmRideNavHost(
         ) { entry ->
             PickupRoute(
                 entry.arguments?.getString(UmRideRoutes.RIDE_ID_ARG).orEmpty(),
-                onOpenRideTools = navController::openTripTools
+                onOpenRideTools = navController::openTripTools,
+                onTripCompleted = { navController.returnToRides(entry) }
             )
         }
 
@@ -149,6 +152,12 @@ fun UmRideNavHost(
                 onBack = { navController.popBackStack() }
             )
         }
+    }
+}
+
+private fun NavHostController.returnToRides(tripEntry: NavBackStackEntry) {
+    if (currentBackStackEntry == tripEntry) {
+        popBackStack(UmRideRoutes.RIDE_FEED, inclusive = false)
     }
 }
 

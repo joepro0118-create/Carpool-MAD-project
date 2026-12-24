@@ -41,6 +41,7 @@ import com.um.carpool.feature.cost_safety.domain.RideMessages
 import com.um.carpool.feature.rides.booking.ui.BookingViewModel
 import com.um.carpool.feature.rides.booking.ui.RideLifecycleDialog
 import com.um.carpool.feature.rides.booking.ui.RideStatusBadge
+import com.um.carpool.feature.rides.booking.ui.RideTripDetails
 import com.um.carpool.feature.rides.booking.ui.label
 import com.um.carpool.feature.rides.feed.domain.CAMPUS_ZONE
 import java.time.Instant
@@ -56,7 +57,11 @@ private val pickupTime = DateTimeFormatter.ofPattern("h:mm:ss a", Locale.US).wit
 internal fun pickupTimeText(epochMillis: Long): String = pickupTime.format(Instant.ofEpochMilli(epochMillis))
 
 @Composable
-internal fun PickupRoute(rideId: String, onOpenRideTools: (Ride) -> Unit) {
+internal fun PickupRoute(
+    rideId: String,
+    onOpenRideTools: (Ride) -> Unit,
+    onTripCompleted: () -> Unit
+) {
     val context = LocalContext.current.applicationContext
     val uriHandler = LocalUriHandler.current
     val booking: BookingViewModel = koinViewModel(key = rideId) { parametersOf(rideId) }
@@ -67,9 +72,14 @@ internal fun PickupRoute(rideId: String, onOpenRideTools: (Ride) -> Unit) {
     var lastRide by remember(rideId) { mutableStateOf<Ride?>(null) }
     LaunchedEffect(currentRide) { currentRide?.let { lastRide = it } }
     val ride = currentRide ?: lastRide
+    if (ride?.status == RideStatus.COMPLETED) {
+        LaunchedEffect(rideId) { onTripCompleted() }
+        return
+    }
+
     val pin = ride?.pickupLocation
     val beforeStart = ride?.status?.isBeforeStart == true
-    val showsTrip = ride?.status == RideStatus.IN_PROGRESS || ride?.status == RideStatus.COMPLETED
+    val showsTrip = ride?.status == RideStatus.IN_PROGRESS
     val isParticipant = trip.isMyRide || trip.isBookedByMe
     val canUsePickup = beforeStart && isParticipant
     val canEditPin = beforeStart && trip.isMyRide
@@ -263,10 +273,11 @@ internal fun PickupRoute(rideId: String, onOpenRideTools: (Ride) -> Unit) {
                     state.actionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             }
-            if (ride != null && ride.status == RideStatus.IN_PROGRESS && isParticipant) {
+            if (ride != null && showsTrip && isParticipant) {
                 OutlinedButton(onClick = { onOpenRideTools(ride) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Cost split & safety")
                 }
+                RideTripDetails(ride, showDriver = true)
             }
         }
         if (canEditPin && editingPin) {

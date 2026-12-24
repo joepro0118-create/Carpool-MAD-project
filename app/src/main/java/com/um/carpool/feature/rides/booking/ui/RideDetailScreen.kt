@@ -61,6 +61,7 @@ fun RideDetailRoute(
     modifier: Modifier = Modifier,
     onOpenRideTools: ((Ride) -> Unit)? = null,
     onOpenPickup: ((Ride) -> Unit)? = null,
+    onTripCompleted: () -> Unit = {},
     viewModel: BookingViewModel = koinViewModel(key = rideId) { parametersOf(rideId) }
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -68,6 +69,7 @@ fun RideDetailRoute(
     val isParticipant = state.isMyRide || state.isBookedByMe
     var watchingRide by remember(rideId) { mutableStateOf(false) }
     var sawPickup by remember(rideId) { mutableStateOf(false) }
+    var sawOngoingTrip by remember(rideId) { mutableStateOf(false) }
     LifecycleResumeEffect(rideId) {
         watchingRide = true
         onPauseOrDispose {
@@ -77,11 +79,16 @@ fun RideDetailRoute(
     }
     LaunchedEffect(watchingRide, ride?.status, isParticipant) {
         if (!watchingRide) return@LaunchedEffect
-        if (ride?.status?.isBeforeStart == true) {
-            sawPickup = true
-        } else if (ride?.status == RideStatus.IN_PROGRESS && sawPickup && isParticipant) {
-            sawPickup = false
-            onOpenPickup?.invoke(ride)
+        when {
+            ride?.status?.isBeforeStart == true -> sawPickup = true
+            ride?.status == RideStatus.IN_PROGRESS -> {
+                sawOngoingTrip = true
+                if (sawPickup && isParticipant) {
+                    sawPickup = false
+                    onOpenPickup?.invoke(ride)
+                }
+            }
+            ride?.status == RideStatus.COMPLETED && sawOngoingTrip && isParticipant -> onTripCompleted()
         }
     }
     RideDetailScreen(
@@ -129,10 +136,11 @@ fun RideDetailScreen(
             val driverAction = state.driverAction
             val cancellationAction = state.cancellationAction
             val cancelled = ride.status == RideStatus.CANCELLED
+            val completed = ride.status == RideStatus.COMPLETED
             RideDetailContent(
                 ride = ride,
-                onOpenRideTools = onOpenRideTools.takeUnless { cancelled },
-                onOpenPickup = onOpenPickup.takeIf { state.isMyRide || state.isBookedByMe },
+                onOpenRideTools = onOpenRideTools.takeUnless { cancelled || completed },
+                onOpenPickup = onOpenPickup.takeIf { !completed && (state.isMyRide || state.isBookedByMe) },
                 modifier = modifier
             ) {
                 Column(
@@ -144,7 +152,7 @@ fun RideDetailScreen(
                             text = if (state.isMyRide) "You cancelled this ride." else bookingAction.label,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    } else {
+                    } else if (!completed) {
                         PrimaryButton(
                             onClick = { if (driverAction == null) onBookSeat() else onLifecycleAction(driverAction) },
                             enabled = driverAction != null || bookingAction == BookingAction.Book,
@@ -220,55 +228,17 @@ private fun RideDetailContent(
             SectionCard(title = "Route") {
                 RideStatusBadge(ride)
                 RideRoute(ride.originFaculty, ride.destinationZone)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    IconBadge(Icons.Default.Person, Modifier.size(36.dp))
-                    Column(modifier = Modifier.weight(1f, fill = false)) {
-                        Text(
-                            "Driver",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = ride.driverName.ifBlank { "UM driver" },
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                    if (ride.driverVerified) {
-                        Icon(
-                            Icons.Default.Verified,
-                            contentDescription = "Verified UM member",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
+                RideDriver(ride)
             }
 
             if (onOpenPickup != null) {
                 OutlinedButton(onClick = { onOpenPickup(ride) }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                    val showsTrip = ride.status == RideStatus.IN_PROGRESS || ride.status == RideStatus.COMPLETED
-                    Text(if (showsTrip) "Trip map" else "Pickup map")
+                    Text(if (ride.status == RideStatus.IN_PROGRESS) "Trip map" else "Pickup map")
                 }
             }
 
-            SectionCard(title = "Trip details") {
-                DetailRow(Icons.Default.Schedule, "Departs", formatDeparture(ride.departureEpochMillis))
-                if (ride.status != RideStatus.CANCELLED) {
-                    DetailRow(Icons.Default.EventSeat, "Seats left", "${ride.availableSeats} of ${ride.totalSeats}")
-                    DetailRow(
-                        Icons.Default.Payments,
-                        "Est. share",
-                        if (ride.baseFuelCostRm > 0.0) formatRinggit(ride.estimatedSplitCostRm) else "Calculated after booking"
-                    )
-                    if (ride.genderPreference.isNotBlank()) {
-                        DetailRow(Icons.Default.People, "Who can join", ride.genderPreference)
-                    }
-                }
-            }
+            RideTripDetails(ride)
 
             if (onOpenRideTools != null) {
                 OutlinedButton(
@@ -285,6 +255,64 @@ private fun RideDetailContent(
 
         rideAction()
         Spacer(modifier = Modifier.height(4.dp))
+    }
+}
+
+@Composable
+internal fun RideTripDetails(ride: Ride, showDriver: Boolean = false) {
+    val inProgress = ride.status == RideStatus.IN_PROGRESS
+    SectionCard(title = "Trip details") {
+        if (showDriver) RideDriver(ride)
+        DetailRow(
+            Icons.Default.Schedule,
+            if (inProgress) "Scheduled departure" else "Departs",
+            formatDeparture(ride.departureEpochMillis)
+        )
+        if (ride.status != RideStatus.CANCELLED) {
+            val seats = if (inProgress) ride.bookedSeats else ride.availableSeats
+            DetailRow(
+                Icons.Default.EventSeat,
+                if (inProgress) "Booked seats" else "Seats left",
+                "$seats of ${ride.totalSeats}"
+            )
+            DetailRow(
+                Icons.Default.Payments,
+                "Est. share",
+                if (ride.baseFuelCostRm > 0.0) formatRinggit(ride.estimatedSplitCostRm) else "Calculated after booking"
+            )
+            if (!inProgress && ride.genderPreference.isNotBlank()) {
+                DetailRow(Icons.Default.People, "Who can join", ride.genderPreference)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RideDriver(ride: Ride) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        IconBadge(Icons.Default.Person, Modifier.size(36.dp))
+        Column(modifier = Modifier.weight(1f, fill = false)) {
+            Text(
+                "Driver",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = ride.driverName.ifBlank { "UM driver" },
+                style = MaterialTheme.typography.titleMedium
+            )
+        }
+        if (ride.driverVerified) {
+            Icon(
+                Icons.Default.Verified,
+                contentDescription = "Verified UM member",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }
 
