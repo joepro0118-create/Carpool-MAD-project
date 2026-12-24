@@ -53,6 +53,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.um.carpool.core.common.Resource
 import com.um.carpool.core.model.RideCatalog
 import com.um.carpool.core.presentation.EmptyStateView
@@ -83,6 +85,12 @@ fun PostRideRoute(
     viewModel: PostRideViewModel = koinViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (state.profile is Resource.Success && !state.hasVehicle) {
+            viewModel.loadProfile()
+        }
+    }
 
     LaunchedEffect(state.postedRideId) {
         state.postedRideId?.let { rideId ->
