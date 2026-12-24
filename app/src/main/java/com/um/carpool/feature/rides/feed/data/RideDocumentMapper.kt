@@ -27,6 +27,9 @@ object RideDocumentMapper {
         totalSeats = data.number("totalSeats").toInt(),
         estimatedDistanceKm = data.number("estimatedDistanceKm"),
         baseFuelCostRm = data.number("baseFuelCostRm"),
+        tollsRm = data.number("tollsRm").takeIf { it in 0.0..9999999.99 } ?: 0.0,
+        finalShareRm = (data["finalShareRm"] as? Number)?.toDouble()?.takeIf { it.isFinite() && it >= 0 },
+        checkedInPassengerCount = (data["checkedInPassengerCount"] as? Number)?.toInt()?.takeIf { it in 0..6 },
         genderPreference = data.string("genderPreference"),
         status = RideStatus.fromFirestore(data["status"] as? String),
         pickupLocation = (data["pickupLocation"] as? Map<*, *>)?.let { point ->

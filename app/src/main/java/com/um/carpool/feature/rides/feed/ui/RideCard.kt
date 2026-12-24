@@ -87,10 +87,10 @@ fun RideCard(
                     IconText(Icons.Outlined.Schedule, formatDeparture(ride.departureEpochMillis))
                     IconText(
                         icon = Icons.Outlined.Payments,
-                        text = if (ride.baseFuelCostRm > 0.0) {
+                        text = if (ride.hasFareEstimate) {
                             "Est. ${formatRinggit(ride.estimatedSplitCostRm)} per person"
                         } else {
-                            "Cost split shown after booking"
+                            "Fare estimate unavailable"
                         }
                     )
                 }

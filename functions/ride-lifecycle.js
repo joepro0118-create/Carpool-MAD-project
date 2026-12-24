@@ -1,5 +1,5 @@
 const { HttpsError } = require("firebase-functions/v2/https");
-const { pickupLocations } = require("./pickup");
+const { pickupLocations, hasCheckedIn } = require("./pickup");
 
 const ACTIONS = new Set(["START", "COMPLETE", "CANCEL_RIDE", "CANCEL_BOOKING"]);
 
@@ -49,8 +49,13 @@ async function changeRideStatus(database, fields, uid, data) {
       if (!beforeStart) {
         throw new HttpsError("failed-precondition", "This ride can no longer be started.");
       }
+      const bookings = await readRideBookings(transaction, ride, driverId);
       await clearPickup(transaction, ride);
-      transaction.update(ride, { status: "IN_PROGRESS", startedAt: fields.serverTimestamp() });
+      transaction.update(ride, {
+        status: "IN_PROGRESS",
+        startedAt: fields.serverTimestamp(),
+        checkedInPassengerCount: bookings.filter(hasCheckedIn).length,
+      });
       return { status: "IN_PROGRESS" };
     }
 
@@ -63,17 +68,37 @@ async function changeRideStatus(database, fields, uid, data) {
       throw new HttpsError("invalid-argument", "Enter a valid positive road distance in kilometres.");
     }
 
-    // Booking closes at start. Snapshot the confirmed bookings on the server so the
-    // driver cannot supply participant IDs and a retry cannot change the credited trip.
-    const bookings = await transaction.get(ride.collection("bookings").limit(7));
-    const passengerIds = bookings.docs.map((booking) => booking.id);
-    if (passengerIds.length > 6 || passengerIds.includes(driverId)) {
-      throw new HttpsError("failed-precondition", "This ride has invalid booking records.");
+    // Check-ins close at start. Use the same participants for settlement and Impact.
+    const bookings = await readRideBookings(transaction, ride, driverId);
+    const passengerIds = bookings.filter(hasCheckedIn).map((booking) => booking.id);
+    const tollsRm = currentRide.get("tollsRm") ?? 0;
+    if (!Number.isFinite(tollsRm) || tollsRm < 0 || tollsRm > 9999999.99) {
+      throw new HttpsError("failed-precondition", "The saved toll amount is invalid.");
     }
-    transaction.update(ride, { status: "COMPLETED", completedAt: fields.serverTimestamp() });
+    // At RM 0.25/km, one cent covers 40 metres. Round fuel and tolls before splitting.
+    const fuelCents = Math.round(Math.round(distanceKm * 1000) / 40);
+    const totalCents = fuelCents + Math.round(tollsRm * 100);
+    const finalShareRm = Math.round(totalCents / (passengerIds.length + 1)) / 100;
+    transaction.update(ride, {
+      status: "COMPLETED", completedAt: fields.serverTimestamp(), finalShareRm,
+      checkedInPassengerCount: passengerIds.length,
+    });
+    for (const booking of bookings) {
+      transaction.update(booking.ref, hasCheckedIn(booking)
+        ? { calculatedShareRm: finalShareRm }
+        : { calculatedShareRm: 0, paymentStatus: "NO_SHOW" });
+    }
     transaction.create(database.collection("completedRideEvents").doc(rideId), { distanceKm, passengerIds });
     return { status: "COMPLETED" };
   });
+}
+
+async function readRideBookings(transaction, ride, driverId) {
+  const { docs } = await transaction.get(ride.collection("bookings").limit(7));
+  if (docs.length > 6 || docs.some((booking) => booking.id === driverId)) {
+    throw new HttpsError("failed-precondition", "This ride has invalid booking records.");
+  }
+  return docs;
 }
 
 async function cancelBooking(transaction, ride, uid, status) {
@@ -89,7 +114,7 @@ async function cancelBooking(transaction, ride, uid, status) {
   }
   const others = await transaction.get(ride.ref.collection("bookings").limit(6));
   const locations = pickupLocations(ride.ref);
-  if (!others.docs.some((record) => record.id !== uid && !record.get("checkedInAt"))) {
+  if (!others.docs.some((record) => record.id !== uid && !hasCheckedIn(record))) {
     transaction.delete(locations.doc(ride.get("driverId")));
   }
   transaction.delete(locations.doc(uid));

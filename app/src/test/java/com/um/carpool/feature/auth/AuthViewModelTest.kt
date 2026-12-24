@@ -1,5 +1,6 @@
 package com.um.carpool.feature.auth
 
+import com.um.carpool.feature.auth.domain.model.RiderGender
 import com.um.carpool.feature.auth.domain.model.UserProfile
 import com.um.carpool.feature.auth.domain.model.VehicleInfo
 import com.um.carpool.feature.auth.domain.repository.AuthRepository
@@ -75,6 +76,11 @@ class AuthViewModelTest {
         assertEquals(UserProfile.ROLE_DRIVER, viewModel.uiState.value.userProfile?.role)
         assertEquals("VAB 4321", viewModel.uiState.value.userProfile?.vehicleInfo?.licensePlate)
         assertEquals(4, viewModel.uiState.value.userProfile?.vehicleInfo?.seatCapacity)
+
+        viewModel.updateRiderGender(RiderGender.FEMALE)
+        assertEquals(RiderGender.FEMALE, viewModel.uiState.value.userProfile?.riderGender)
+        assertEquals(RiderGender.FEMALE, fakeRepo.getUserProfile("uid-123").getOrThrow()?.riderGender)
+        assertEquals("VAB 4321", viewModel.uiState.value.userProfile?.vehicleInfo?.licensePlate)
     }
 
     private class FakeAuthRepository : AuthRepository {
@@ -103,6 +109,11 @@ class AuthViewModelTest {
         override suspend fun saveUserProfile(profile: UserProfile): Result<UserProfile> {
             profiles[profile.uid] = profile
             return Result.success(profile)
+        }
+
+        override suspend fun saveRiderGender(userId: String, gender: RiderGender): Result<Unit> {
+            profiles[userId] = profiles.getValue(userId).copy(riderGender = gender)
+            return Result.success(Unit)
         }
 
         override suspend fun saveDriverVehicle(

@@ -5,6 +5,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.um.carpool.feature.auth.domain.model.RiderGender
 import com.um.carpool.feature.auth.domain.model.UserProfile
 import com.um.carpool.feature.auth.domain.model.VehicleInfo
 import com.um.carpool.feature.auth.domain.repository.AuthRepository
@@ -107,7 +108,6 @@ class AuthRepositoryImpl(
             "faculty" to profile.faculty,
             "residentialZone" to profile.residentialZone,
             "genderPreference" to profile.genderPreference,
-            "gender" to profile.genderPreference,
             "role" to profile.role,
             "ratingAvg" to profile.ratingAvg
         )
@@ -130,6 +130,12 @@ class AuthRepositoryImpl(
             .await()
 
         profile
+    }
+
+    override suspend fun saveRiderGender(userId: String, gender: RiderGender): Result<Unit> = runCatching {
+        requireFirestore().collection(USERS_COLLECTION).document(userId)
+            .update("riderGender", gender.name).await()
+        Unit
     }
 
     override suspend fun saveDriverVehicle(
@@ -212,7 +218,9 @@ class AuthRepositoryImpl(
             role = (data["role"] as? String) ?: UserProfile.ROLE_RIDER,
             ratingAvg = (data["ratingAvg"] as? Number)?.toDouble() ?: 5.0,
             totalCo2SavedKg = (data["totalCo2SavedKg"] as? Number)?.toDouble() ?: 0.0,
-            vehicleInfo = vehicle
+            vehicleInfo = vehicle,
+            riderGender = RiderGender.entries.firstOrNull { it.name == data["riderGender"] }
+                ?: RiderGender.UNSPECIFIED
         )
     }
 

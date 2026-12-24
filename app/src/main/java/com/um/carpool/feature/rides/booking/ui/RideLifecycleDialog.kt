@@ -23,7 +23,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.um.carpool.core.model.Ride
 import com.um.carpool.core.ui.PrimaryButton
+import com.um.carpool.feature.cost_safety.domain.CostCalculator
 import com.um.carpool.feature.rides.booking.domain.RideLifecycleAction
+import com.um.carpool.feature.rides.feed.ui.formatRinggit
+import java.math.BigDecimal
 
 internal val RideLifecycleAction.label: String
     get() = when (this) {
@@ -47,7 +50,7 @@ internal fun RideLifecycleDialog(
     var distance by rememberSaveable(ride.id, state.action) {
         mutableStateOf(ride.estimatedDistanceKm.takeIf { it > 0 }?.toString().orEmpty())
     }
-    val kilometres = distance.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
+    val kilometres = CostCalculator.parseAmount(distance)?.takeIf { it.toDouble() * 192 >= 0.5 }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -60,7 +63,7 @@ internal fun RideLifecycleDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (state.action) {
                     RideLifecycleAction.COMPLETE -> {
-                        Text("Impact uses the road distance and booked seats to estimate CO₂ avoided.")
+                        Text("The final fare and Impact credits use the road distance and checked-in passengers.")
                         OutlinedTextField(
                             value = distance,
                             onValueChange = { distance = it },
@@ -70,9 +73,21 @@ internal fun RideLifecycleDialog(
                             singleLine = true,
                             enabled = canConfirm && !state.isSubmitting
                         )
+                        val passengerCount = ride.checkedInPassengerCount
+                        if (kilometres != null && passengerCount != null) {
+                            val fare = CostCalculator.calculate(
+                                kilometres, BigDecimal.valueOf(ride.tollsRm), passengerCount
+                            )
+                            Text("Final share ${formatRinggit(fare.perPersonRm.toDouble())} per person")
+                            Text("Includes ${formatRinggit(ride.tollsRm)} in tolls.")
+                        }
                     }
-                    RideLifecycleAction.START ->
-                        Text("Passengers will see that the ride is in progress. Booking will close.")
+                    RideLifecycleAction.START -> {
+                        if (ride.bookedSeats > 0) {
+                            Text("Check in passengers on the pickup map before starting. Only those passengers count toward the final fare and Impact.")
+                        }
+                        Text("Starting the ride closes booking and check-in.")
+                    }
                     RideLifecycleAction.CANCEL_RIDE ->
                         Text("This offer will be removed from the rides feed. Booked passengers will see it as cancelled in My Rides.")
                     RideLifecycleAction.CANCEL_BOOKING ->
@@ -98,7 +113,7 @@ internal fun RideLifecycleDialog(
                 ) { Text(state.action.label) }
             } else {
                 PrimaryButton(
-                    onClick = { onConfirm(kilometres.takeIf { completing }) },
+                onClick = { onConfirm(kilometres?.toDouble().takeIf { completing }) },
                     enabled = enabled
                 ) { Text(state.action.label) }
             }

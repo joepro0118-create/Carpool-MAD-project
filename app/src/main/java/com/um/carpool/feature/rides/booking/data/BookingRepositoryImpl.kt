@@ -7,18 +7,25 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.functions.FirebaseFunctionsException
 import com.um.carpool.core.common.Resource
 import com.um.carpool.core.model.Ride
 import com.um.carpool.core.model.RideStatus
+import com.um.carpool.core.model.RideVehicle
+import com.um.carpool.feature.cost_safety.domain.CostCalculator
 import com.um.carpool.feature.rides.booking.domain.BookingException
 import com.um.carpool.feature.rides.booking.domain.BookingRepository
 import com.um.carpool.feature.rides.booking.domain.MyRidesRepository
 import com.um.carpool.feature.rides.booking.domain.RideDraft
 import com.um.carpool.feature.rides.booking.domain.RideLifecycleAction
 import com.um.carpool.feature.rides.booking.domain.RideLifecycleRepository
+import com.um.carpool.feature.rides.booking.domain.RidePayment
+import com.um.carpool.feature.rides.booking.domain.RidePaymentAction
+import com.um.carpool.feature.rides.booking.domain.RidePaymentRepository
+import com.um.carpool.feature.rides.booking.domain.RidePaymentStatus
 import com.um.carpool.feature.rides.booking.domain.SeatReservationRules
 import com.um.carpool.feature.rides.feed.data.RideDocumentMapper
 import kotlinx.coroutines.CancellationException
@@ -38,7 +45,7 @@ class BookingRepositoryImpl(
     private val firestoreProvider: () -> FirebaseFirestore? = {
         if (FirebaseApp.getApps(appContext).isEmpty()) null else FirebaseFirestore.getInstance()
     }
-) : BookingRepository, MyRidesRepository, RideLifecycleRepository {
+) : BookingRepository, MyRidesRepository, RideLifecycleRepository, RidePaymentRepository {
 
     private fun requireFirestore(): FirebaseFirestore =
         checkNotNull(firestoreProvider()) { FIREBASE_MISSING_MESSAGE }
@@ -46,7 +53,8 @@ class BookingRepositoryImpl(
     override suspend fun postRide(draft: RideDraft): Result<String> = runCatching {
         val rideRef = requireFirestore().collection(RIDES).document()
         // Field names must match the contract documented on core.model.Ride.
-        val data = mapOf(
+        val fare = CostCalculator.calculate(draft.estimatedDistanceKm, draft.tollsRm, passengers = 0)
+        val data = mutableMapOf(
             "driverId" to draft.driverId,
             "driverName" to draft.driverName,
             "driverVerified" to draft.driverVerified,
@@ -55,14 +63,24 @@ class BookingRepositoryImpl(
             "departureTimestamp" to Timestamp(Date(draft.departureEpochMillis)),
             "availableSeats" to draft.totalSeats,
             "totalSeats" to draft.totalSeats,
-            // Role 4 fills distance and fuel cost from the Distance Matrix API.
-            "estimatedDistanceKm" to 0.0,
-            "baseFuelCostRm" to 0.0,
+            "estimatedDistanceKm" to draft.estimatedDistanceKm.toDouble(),
+            "baseFuelCostRm" to fare.totalRm.toDouble(),
             "genderPreference" to draft.genderPreference,
             "status" to RideStatus.OPEN.name,
             "createdAt" to FieldValue.serverTimestamp()
         )
-        rideRef.set(data).await()
+        if (draft.estimatedDistanceKm.signum() > 0) data["tollsRm"] = fare.tollsRm.toDouble()
+        try {
+            rideRef.set(data).await()
+        } catch (e: FirebaseFirestoreException) {
+            if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                throw IllegalStateException(
+                    "Could not post this ride. Check your verified student email, registered vehicle, and seat count.",
+                    e
+                )
+            }
+            throw e
+        }
         rideRef.id
     }
 
@@ -102,6 +120,18 @@ class BookingRepositoryImpl(
         val registration = bookingRef(firestore, rideId, passengerId)
             .addSnapshotListener { snapshot, _ -> trySend(snapshot?.exists() == true) }
         awaitClose { registration.remove() }
+    }
+
+    override suspend fun getRideVehicle(rideId: String): Result<RideVehicle?> = try {
+        val data = FirebaseFunctions.getInstance().getHttpsCallable("getRideVehicle")
+            .call(mapOf("rideId" to rideId)).await().getData() as? Map<*, *>
+        val model = (data?.get("model") as? String).orEmpty()
+        val plate = (data?.get("licensePlate") as? String).orEmpty()
+        Result.success(RideVehicle(model, plate).takeIf { model.isNotBlank() || plate.isNotBlank() })
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Result.failure(error)
     }
 
     override fun observeDrivingRides(driverId: String): Flow<Resource<List<Ride>>> {
@@ -150,12 +180,32 @@ class BookingRepositoryImpl(
         documents.map { RideDocumentMapper.fromMap(it.id, it.data.orEmpty()) }
     }
 
-    private fun <T> Query.observeDocuments(transform: (List<DocumentSnapshot>) -> T): Flow<Resource<T>> =
+    override fun observeRidePayments(ride: Ride, userId: String): Flow<Resource<List<RidePayment>>> {
+        val firestore = firestoreProvider() ?: return flowOf(Resource.Error(FIREBASE_MISSING_MESSAGE))
+        val bookings = firestore.collection(RIDES).document(ride.id).collection(BOOKINGS)
+        val query = if (ride.driverId == userId) bookings else bookings.whereEqualTo("riderId", userId)
+        return query.observeDocuments("Could not load payment status. Try again.") { documents ->
+            documents.map { booking ->
+                RidePayment(
+                    riderId = booking.id,
+                    riderName = booking.getString("riderName").orEmpty().ifBlank { "Passenger" },
+                    status = RidePaymentStatus.entries.firstOrNull { it.name == booking.getString("paymentStatus") }
+                        ?: RidePaymentStatus.PENDING,
+                    shareRm = booking.getDouble("calculatedShareRm") ?: ride.finalShareRm
+                )
+            }
+        }
+    }
+
+    private fun <T> Query.observeDocuments(
+        errorMessage: String = "Could not load your rides. Please try again.",
+        transform: (List<DocumentSnapshot>) -> T
+    ): Flow<Resource<T>> =
         callbackFlow {
             trySend(Resource.Loading)
             val registration = addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    trySend(Resource.Error("Could not load your rides. Please try again.", error))
+                    trySend(Resource.Error(errorMessage, error))
                 } else if (snapshot != null) {
                     trySend(Resource.Success(transform(snapshot.documents)))
                 }
@@ -218,7 +268,7 @@ class BookingRepositoryImpl(
                         "riderId" to passengerId,
                         "riderName" to passengerName,
                         "pickupNote" to "",
-                        // Snapshot of the feed estimate; Role 4 recalculates the real split.
+                        // Snapshot of the estimate. Completion records the final share.
                         "calculatedShareRm" to (ride?.estimatedSplitCostRm ?: 0.0),
                         "paymentStatus" to "PENDING",
                         "sosTriggered" to false,
@@ -229,7 +279,12 @@ class BookingRepositoryImpl(
             }.await().let { Result.success(it) }
         } catch (e: Exception) {
             // Firestore may wrap the exception we threw inside the transaction.
-            Result.failure(e.findBookingException() ?: e)
+            val error = e.findBookingException() ?: when {
+                e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                    BookingException.ReservationDenied()
+                else -> e
+            }
+            Result.failure(error)
         }
     }
 
@@ -237,13 +292,31 @@ class BookingRepositoryImpl(
         rideId: String,
         action: RideLifecycleAction,
         distanceKm: Double?
-    ): Result<Unit> = try {
+    ): Result<Unit> {
         val payload = buildMap<String, Any> {
             put("rideId", rideId)
             put("action", action.name)
             if (distanceKm != null) put("distanceKm", distanceKm)
         }
-        FirebaseFunctions.getInstance().getHttpsCallable("updateRideLifecycle").call(payload).await()
+        return callRideFunction("updateRideLifecycle", payload, "Could not update the ride. Try again.")
+    }
+
+    override suspend fun updateRidePayment(
+        rideId: String,
+        riderId: String,
+        action: RidePaymentAction
+    ): Result<Unit> = callRideFunction(
+        "updateRidePayment",
+        mapOf("rideId" to rideId, "riderId" to riderId, "action" to action.name),
+        "Could not update payment status. Try again."
+    )
+
+    private suspend fun callRideFunction(
+        function: String,
+        payload: Map<String, Any>,
+        failureMessage: String
+    ): Result<Unit> = try {
+        FirebaseFunctions.getInstance().getHttpsCallable(function).call(payload).await()
         Result.success(Unit)
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -255,11 +328,11 @@ class BookingRepositoryImpl(
             FirebaseFunctionsException.Code.NOT_FOUND -> error.message
             else -> null
         }
-        Result.failure(IllegalStateException(message ?: "Could not update the ride. Try again.", error))
+        Result.failure(IllegalStateException(message ?: failureMessage, error))
     } catch (error: IllegalStateException) {
-        Result.failure(IllegalStateException("Connect Firebase to update the ride.", error))
+        Result.failure(IllegalStateException(failureMessage, error))
     } catch (error: Exception) {
-        Result.failure(IllegalStateException("Could not update the ride. Try again.", error))
+        Result.failure(IllegalStateException(failureMessage, error))
     }
 
     private fun bookingRef(firestore: FirebaseFirestore, rideId: String, passengerId: String) =

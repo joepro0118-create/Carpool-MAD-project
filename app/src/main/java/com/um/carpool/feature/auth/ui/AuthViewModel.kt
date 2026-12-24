@@ -3,6 +3,7 @@ package com.um.carpool.feature.auth.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.um.carpool.feature.auth.domain.model.CampusCatalog
+import com.um.carpool.feature.auth.domain.model.RiderGender
 import com.um.carpool.feature.auth.domain.model.UserProfile
 import com.um.carpool.feature.auth.domain.model.VehicleInfo
 import com.um.carpool.feature.auth.domain.repository.AuthRepository
@@ -56,7 +57,9 @@ data class AuthUiState(
     val seatCapacityError: String? = null,
 
     // Loaded / saved profile
-    val userProfile: UserProfile? = null
+    val userProfile: UserProfile? = null,
+    val isSavingRiderGender: Boolean = false,
+    val riderGenderError: String? = null
 )
 
 class AuthViewModel(
@@ -445,14 +448,13 @@ class AuthViewModel(
         viewModelScope.launch {
             authRepository.saveDriverVehicle(uid, vehicleInfo)
                 .onSuccess { updatedProfile ->
-                    val mergedProfile = snapshot.userProfile?.copy(
-                        role = UserProfile.ROLE_DRIVER,
-                        vehicleInfo = vehicleInfo
-                    ) ?: updatedProfile
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            userProfile = mergedProfile,
+                            userProfile = it.userProfile?.copy(
+                                role = UserProfile.ROLE_DRIVER,
+                                vehicleInfo = vehicleInfo
+                            ) ?: updatedProfile,
                             currentStep = AuthScreenStep.AUTHENTICATED
                         )
                     }
@@ -465,6 +467,29 @@ class AuthViewModel(
                         )
                     }
                 }
+        }
+    }
+
+    fun updateRiderGender(gender: RiderGender) {
+        val snapshot = _uiState.value
+        val profile = snapshot.userProfile ?: return
+        if (snapshot.currentStep != AuthScreenStep.AUTHENTICATED || snapshot.isSavingRiderGender ||
+            profile.riderGender == gender
+        ) return
+
+        _uiState.update { it.copy(isSavingRiderGender = true, riderGenderError = null) }
+        viewModelScope.launch {
+            val result = authRepository.saveRiderGender(profile.uid, gender)
+            _uiState.update { current ->
+                val updatedProfile = current.userProfile
+                if (updatedProfile?.uid != profile.uid) {
+                    current
+                } else if (result.isSuccess) {
+                    current.copy(userProfile = updatedProfile.copy(riderGender = gender), isSavingRiderGender = false)
+                } else {
+                    current.copy(isSavingRiderGender = false, riderGenderError = "Could not save rider gender. Try again.")
+                }
+            }
         }
     }
 

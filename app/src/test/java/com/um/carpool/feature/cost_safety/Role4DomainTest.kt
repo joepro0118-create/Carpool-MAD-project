@@ -54,6 +54,27 @@ class Role4DomainTest {
     }
 
     @Test
+    fun `trip sharing and SOS use the saved pickup pin separately from current location`() {
+        val pickup = MapPoint(3.1213214, 101.6548729)
+        val current = MapPoint(3.13, 101.66)
+        val ride = ActiveRide(
+            pickup = "FSKTM", destination = "LRT Universiti", driverName = "Demo Driver",
+            vehiclePlate = "QA 1234", vehicleModel = "Demo Myvi", pickupPin = pickup
+        )
+        val route = RideMessages.routeLink(ride)
+        val pinLink = RideMessages.locationLink(pickup)
+        assertTrue(route.contains("origin=3.1213214%2C101.6548729"))
+        for (message in listOf(RideMessages.share(ride, null), RideMessages.emergency(ride, current))) {
+            assertTrue(message.contains("Car model: Demo Myvi"))
+            assertTrue(message.contains("Vehicle plate: QA 1234"))
+            assertTrue(message.contains("Saved pickup pin: $pinLink"))
+            assertTrue(message.contains("Planned route: $route"))
+        }
+        assertTrue(RideMessages.emergency(ride, current).contains("Location: ${RideMessages.locationLink(current)}"))
+        assertTrue(RideMessages.emergency(ride, null).contains("Saved pickup pin: $pinLink"))
+    }
+
+    @Test
     fun `route polyline decodes into pickup waypoints and destination`() {
         val points = decodePolyline("_p~iF~ps|U_ulLnnqC_mqNvxq" + "`@")
         assertEquals(listOf(

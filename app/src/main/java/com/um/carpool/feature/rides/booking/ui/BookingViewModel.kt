@@ -5,15 +5,22 @@ import androidx.lifecycle.viewModelScope
 import com.um.carpool.core.common.Resource
 import com.um.carpool.core.model.Ride
 import com.um.carpool.core.model.RideStatus
+import com.um.carpool.feature.auth.domain.model.RiderGender
 import com.um.carpool.feature.auth.domain.repository.AuthRepository
 import com.um.carpool.feature.rides.booking.domain.BookingException
 import com.um.carpool.feature.rides.booking.domain.BookingRepository
 import com.um.carpool.feature.rides.booking.domain.RideLifecycleAction
 import com.um.carpool.feature.rides.booking.domain.RideLifecycleRepository
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -41,6 +48,10 @@ data class RideDetailUiState(
 ) {
     val isMyRide: Boolean
         get() = currentUserId != null && ride.dataOrNull()?.driverId == currentUserId
+
+    val canSeeVehicle: Boolean
+        get() = ride.dataOrNull()?.status?.let { it != RideStatus.CANCELLED } == true &&
+            (isMyRide || isBookedByMe)
 
     val driverAction: RideLifecycleAction?
         get() = if (!isMyRide) null else when (ride.dataOrNull()?.status) {
@@ -71,6 +82,13 @@ class BookingViewModel(
 
     private val _uiState = MutableStateFlow(RideDetailUiState(currentUserId = currentUserId))
     val uiState: StateFlow<RideDetailUiState> = _uiState.asStateFlow()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val rideVehicle = uiState
+        .map { it.canSeeVehicle }
+        .distinctUntilChanged()
+        .mapLatest { allowed -> if (allowed) bookingRepository.getRideVehicle(rideId).getOrNull() else null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), null)
 
     private var rideJob: Job? = null
 
@@ -116,8 +134,13 @@ class BookingViewModel(
 
         _uiState.update { it.copy(dialog = BookingDialogState.Processing) }
         viewModelScope.launch {
-            // The name lets the driver see who booked; booking still works without it.
-            val passengerName = authRepository.getUserProfile(passengerId).getOrNull()?.fullName.orEmpty()
+            val profile = authRepository.getUserProfile(passengerId).getOrNull()
+            val preference = _uiState.value.ride.dataOrNull()?.genderPreference.orEmpty()
+            if (!(profile?.riderGender ?: RiderGender.UNSPECIFIED).canJoin(preference)) {
+                _uiState.update { it.copy(dialog = failed(BookingException.RiderNotEligible())) }
+                return@launch
+            }
+            val passengerName = profile?.fullName.orEmpty()
             bookingRepository.reserveSeat(rideId, passengerId, passengerName)
                 .onSuccess { _uiState.update { it.copy(dialog = BookingDialogState.Success) } }
                 .onFailure { error -> _uiState.update { it.copy(dialog = failed(error)) } }

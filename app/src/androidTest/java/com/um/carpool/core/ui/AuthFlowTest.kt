@@ -14,6 +14,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.FirebaseApp
 import com.um.carpool.core.navigation.UmRideApp
+import com.um.carpool.feature.auth.domain.model.RiderGender
 import com.um.carpool.feature.auth.domain.model.UserProfile
 import com.um.carpool.feature.auth.domain.model.VehicleInfo
 import com.um.carpool.feature.auth.domain.repository.AuthRepository
@@ -125,6 +126,7 @@ class AuthFlowTest {
         override suspend fun getUserProfile(userId: String): Result<UserProfile?> =
             Result.success(restoredProfile?.takeIf { it.uid == userId })
         override suspend fun saveUserProfile(profile: UserProfile): Result<UserProfile> = Result.success(profile)
+        override suspend fun saveRiderGender(userId: String, gender: RiderGender): Result<Unit> = Result.success(Unit)
         override suspend fun saveDriverVehicle(userId: String, vehicleInfo: VehicleInfo): Result<UserProfile> =
             Result.success(UserProfile(uid = userId, vehicleInfo = vehicleInfo))
         override fun logout() = Unit

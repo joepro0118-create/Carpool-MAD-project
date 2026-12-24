@@ -42,6 +42,19 @@ data class VehicleInfo(
     val seatCapacity: Int = 4
 )
 
+enum class RiderGender(val label: String) {
+    UNSPECIFIED("Prefer not to say"),
+    FEMALE("Female"),
+    MALE("Male");
+
+    fun canJoin(preference: String): Boolean = when (preference) {
+        "", "No Preference" -> true
+        "Female Only" -> this == FEMALE
+        "Male Only" -> this == MALE
+        else -> false
+    }
+}
+
 data class UserProfile(
     val uid: String = "",
     val fullName: String = "",
@@ -53,7 +66,8 @@ data class UserProfile(
     val role: String = ROLE_RIDER,
     val ratingAvg: Double = 5.0,
     val totalCo2SavedKg: Double = 0.0,
-    val vehicleInfo: VehicleInfo? = null
+    val vehicleInfo: VehicleInfo? = null,
+    val riderGender: RiderGender = RiderGender.UNSPECIFIED
 ) {
     val isProfileComplete: Boolean
         get() = fullName.isNotBlank() && faculty.isNotBlank() && residentialZone.isNotBlank()

@@ -1,4 +1,5 @@
 const { HttpsError } = require("firebase-functions/v2/https");
+const { Timestamp } = require("firebase-admin/firestore");
 
 const ACTIONS = new Set(["READ", "BEGIN", "UPDATE", "STOP", "SET_PIN", "CHECK_IN"]);
 const LOCATION_LIFETIME_MS = 25_000;
@@ -15,6 +16,10 @@ function validId(value) {
 
 function pickupLocations(ride) {
   return ride.collection("pickupLocations");
+}
+
+function hasCheckedIn(booking) {
+  return booking.get("checkedInAt") instanceof Timestamp;
 }
 
 async function pickupAction(database, fields, uid, data) {
@@ -50,7 +55,7 @@ async function pickupAction(database, fields, uid, data) {
     if (!isDriver && bookings.length === 0) {
       throw new HttpsError("permission-denied", "Your booking is no longer active.");
     }
-    const pending = bookings.filter((record) => !record.get("checkedInAt"));
+    const pending = bookings.filter((record) => !hasCheckedIn(record));
     const pin = trip.get("pickupLocation") ?? null;
     const eligible = beforeStart && pending.length > 0;
     const canShare = eligible && Boolean(validPoint(pin));
@@ -79,7 +84,7 @@ async function pickupAction(database, fields, uid, data) {
       ...bookings.map((record) => ({
         id: record.id,
         name: record.get("riderName") || "Passenger",
-        checkedIn: Boolean(record.get("checkedInAt")),
+        checkedIn: hasCheckedIn(record),
       })),
     ];
     const readable = canShare ? participants.filter((person) => !person.checkedIn) : [];
@@ -117,4 +122,4 @@ async function pickupAction(database, fields, uid, data) {
   });
 }
 
-module.exports = { pickupAction, pickupLocations };
+module.exports = { pickupAction, pickupLocations, hasCheckedIn };

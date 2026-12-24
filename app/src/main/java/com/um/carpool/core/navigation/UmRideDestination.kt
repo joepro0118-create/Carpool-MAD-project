@@ -25,7 +25,8 @@ object UmRideRoutes {
     const val RIDE_PICKUP = "rides/pickup/{$RIDE_ID_ARG}"
 
     const val RIDE_TOOLS =
-        "rides/tools?pickup={pickup}&destination={destination}&driver={driver}&plate={plate}&capacity={capacity}&passengers={passengers}"
+        "rides/tools?pickup={pickup}&destination={destination}&driver={driver}&plate={plate}" +
+            "&capacity={capacity}&passengers={passengers}&$RIDE_ID_ARG={$RIDE_ID_ARG}"
 
     fun rideDetail(rideId: String): String = "rides/detail/$rideId"
     fun ridePickup(rideId: String): String = "rides/pickup/$rideId"
@@ -36,12 +37,13 @@ object UmRideRoutes {
         driverName: String = "",
         vehiclePlate: String = "",
         capacity: Int = 6,
-        passengers: Int = 1
+        passengers: Int = 1,
+        rideId: String = ""
     ): String {
         fun enc(value: String): String = android.net.Uri.encode(value)
         return "rides/tools?pickup=${enc(pickup)}&destination=${enc(destination)}" +
             "&driver=${enc(driverName)}&plate=${enc(vehiclePlate)}" +
-            "&capacity=$capacity&passengers=$passengers"
+            "&capacity=$capacity&passengers=$passengers&$RIDE_ID_ARG=${enc(rideId)}"
     }
 }
 

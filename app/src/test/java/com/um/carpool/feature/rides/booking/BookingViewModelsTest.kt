@@ -3,6 +3,8 @@ package com.um.carpool.feature.rides.booking
 import com.um.carpool.core.common.Resource
 import com.um.carpool.core.model.Ride
 import com.um.carpool.core.model.RideStatus
+import com.um.carpool.core.model.RideVehicle
+import com.um.carpool.feature.auth.domain.model.RiderGender
 import com.um.carpool.feature.auth.domain.model.UserProfile
 import com.um.carpool.feature.auth.domain.model.VehicleInfo
 import com.um.carpool.feature.auth.domain.repository.AuthRepository
@@ -67,12 +69,15 @@ class BookingViewModelsTest {
         override suspend fun register(email: String, password: String) = Result.success(uid.orEmpty())
         override suspend fun getUserProfile(userId: String) = Result.success(profile)
         override suspend fun saveUserProfile(profile: UserProfile) = Result.success(profile)
+        override suspend fun saveRiderGender(userId: String, gender: RiderGender) = Result.success(Unit)
         override suspend fun saveDriverVehicle(userId: String, vehicleInfo: VehicleInfo) =
             Result.success(checkNotNull(profile))
         override fun logout() = Unit
     }
 
     private class FakeBookingRepository : BookingRepository, RideLifecycleRepository {
+        override suspend fun getRideVehicle(rideId: String): Result<RideVehicle?> = Result.success(null)
+
         val ride = MutableStateFlow<Resource<Ride>>(Resource.Loading)
         val booked = MutableStateFlow(false)
         var postedDraft: RideDraft? = null
@@ -122,6 +127,7 @@ class BookingViewModelsTest {
 
         assertNotNull(vm.uiState.value.errors.destination)
         assertNotNull(vm.uiState.value.errors.departure)
+        assertNotNull(vm.uiState.value.errors.distance)
         assertNull(repo.postedDraft)
     }
 
@@ -134,6 +140,8 @@ class BookingViewModelsTest {
         vm.onDateSelected(LocalDate.of(2026, 12, 22))
         vm.onTimeSelected(LocalTime.of(17, 0))
         vm.onSeatsSelected(3)
+        vm.onDistanceChanged("10.5")
+        vm.onTollsChanged("2,50")
         vm.submit()
 
         val draft = checkNotNull(repo.postedDraft)
@@ -142,6 +150,8 @@ class BookingViewModelsTest {
         assertTrue(draft.driverVerified)
         assertEquals("Section 17", draft.destinationZone)
         assertEquals(3, draft.totalSeats)
+        assertEquals("10.5", draft.estimatedDistanceKm.toPlainString())
+        assertEquals("2.50", draft.tollsRm.toPlainString())
         assertEquals("newRide", vm.uiState.value.postedRideId)
     }
 
@@ -188,6 +198,20 @@ class BookingViewModelsTest {
 
         val dialog = vm.uiState.value.dialog as BookingDialogState.Failed
         assertTrue(dialog.rideFull)
+    }
+
+    @Test
+    fun `restricted ride explains which profile field is required before booking`() = runTest {
+        val repo = FakeBookingRepository()
+        val profile = UserProfile(uid = "rider", genderPreference = "Female Only", riderGender = RiderGender.MALE)
+        val vm = BookingViewModel("r1", repo, FakeAuthRepository("rider", profile), repo)
+        repo.ride.value = Resource.Success(openRide.copy(genderPreference = "Female Only"))
+
+        vm.onBookSeatClicked()
+        vm.onConfirmBooking()
+
+        val dialog = vm.uiState.value.dialog as BookingDialogState.Failed
+        assertEquals(BookingException.RiderNotEligible().message, dialog.message)
     }
 
     @Test

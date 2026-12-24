@@ -2,6 +2,7 @@ package com.um.carpool.feature.rides.booking.domain
 
 import com.um.carpool.feature.auth.domain.model.UserProfile
 import com.um.carpool.feature.auth.domain.validation.AuthValidator
+import java.math.BigDecimal
 
 /** What the driver filled in on the Post Ride form, ready to save to `/rides`. */
 data class RideDraft(
@@ -12,7 +13,9 @@ data class RideDraft(
     val destinationZone: String,
     val departureEpochMillis: Long,
     val totalSeats: Int,
-    val genderPreference: String
+    val genderPreference: String,
+    val estimatedDistanceKm: BigDecimal = BigDecimal.ZERO,
+    val tollsRm: BigDecimal = BigDecimal.ZERO
 )
 
 /** A driver counts as verified when their profile email is a UM student address. */
@@ -24,10 +27,13 @@ data class RideDraftErrors(
     val pickupFaculty: String? = null,
     val destination: String? = null,
     val departure: String? = null,
-    val seats: String? = null
+    val seats: String? = null,
+    val distance: String? = null,
+    val tolls: String? = null
 ) {
     val hasErrors: Boolean
-        get() = pickupFaculty != null || destination != null || departure != null || seats != null
+        get() = pickupFaculty != null || destination != null || departure != null ||
+            seats != null || distance != null || tolls != null
 }
 
 object PostRideValidator {

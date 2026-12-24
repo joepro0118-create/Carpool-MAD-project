@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.um.carpool.core.common.Resource
 import com.um.carpool.core.model.Ride
 import com.um.carpool.core.model.RideStatus
+import com.um.carpool.core.model.RideVehicle
 import com.um.carpool.core.presentation.ErrorStateView
 import com.um.carpool.core.presentation.LoadingStateView
 import com.um.carpool.core.ui.IconBadge
@@ -65,6 +66,7 @@ fun RideDetailRoute(
     viewModel: BookingViewModel = koinViewModel(key = rideId) { parametersOf(rideId) }
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val vehicle by viewModel.rideVehicle.collectAsStateWithLifecycle()
     val ride = state.ride.dataOrNull()
     val isParticipant = state.isMyRide || state.isBookedByMe
     var watchingRide by remember(rideId) { mutableStateOf(false) }
@@ -102,6 +104,7 @@ fun RideDetailRoute(
         onDismissLifecycle = viewModel::onDismissLifecycleDialog,
         onOpenRideTools = onOpenRideTools,
         onOpenPickup = onOpenPickup,
+        rideVehicle = vehicle.takeIf { state.canSeeVehicle },
         modifier = modifier
     )
 }
@@ -118,7 +121,8 @@ fun RideDetailScreen(
     onDismissLifecycle: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenRideTools: ((Ride) -> Unit)? = null,
-    onOpenPickup: ((Ride) -> Unit)? = null
+    onOpenPickup: ((Ride) -> Unit)? = null,
+    rideVehicle: RideVehicle? = null
 ) {
     when (val rideState = state.ride) {
         Resource.Loading -> LoadingStateView(modifier = modifier, message = "Loading ride...")
@@ -137,10 +141,19 @@ fun RideDetailScreen(
             val cancellationAction = state.cancellationAction
             val cancelled = ride.status == RideStatus.CANCELLED
             val completed = ride.status == RideStatus.COMPLETED
+            val paymentUserId = state.currentUserId?.takeIf {
+                completed && ride.finalShareRm != null && (state.isMyRide || state.isBookedByMe)
+            }
             RideDetailContent(
                 ride = ride,
                 onOpenRideTools = onOpenRideTools.takeUnless { cancelled || completed },
                 onOpenPickup = onOpenPickup.takeIf { !completed && (state.isMyRide || state.isBookedByMe) },
+                isParticipant = state.isMyRide || state.isBookedByMe,
+                showTripShare = !completed || ride.finalShareRm == null || state.isMyRide,
+                rideVehicle = rideVehicle.takeIf { state.canSeeVehicle },
+                paymentContent = {
+                    paymentUserId?.let { RidePaymentCard(ride, it) }
+                },
                 modifier = modifier
             ) {
                 Column(
@@ -214,7 +227,11 @@ private fun RideDetailContent(
     ride: Ride,
     onOpenRideTools: ((Ride) -> Unit)? = null,
     onOpenPickup: ((Ride) -> Unit)? = null,
+    isParticipant: Boolean,
+    showTripShare: Boolean,
+    rideVehicle: RideVehicle?,
     modifier: Modifier = Modifier,
+    paymentContent: @Composable () -> Unit,
     rideAction: @Composable () -> Unit
 ) {
     Column(modifier = modifier.fillMaxSize()) {
@@ -229,6 +246,7 @@ private fun RideDetailContent(
                 RideStatusBadge(ride)
                 RideRoute(ride.originFaculty, ride.destinationZone)
                 RideDriver(ride)
+                rideVehicle?.let { RideVehicleFields(it) }
             }
 
             if (onOpenPickup != null) {
@@ -238,7 +256,8 @@ private fun RideDetailContent(
                 }
             }
 
-            RideTripDetails(ride)
+            RideTripDetails(ride, useBookedShare = isParticipant, showShare = showTripShare)
+            paymentContent()
 
             if (onOpenRideTools != null) {
                 OutlinedButton(
@@ -259,32 +278,54 @@ private fun RideDetailContent(
 }
 
 @Composable
-internal fun RideTripDetails(ride: Ride, showDriver: Boolean = false) {
-    val inProgress = ride.status == RideStatus.IN_PROGRESS
+internal fun RideTripDetails(
+    ride: Ride,
+    showDriver: Boolean = false,
+    useBookedShare: Boolean = false,
+    rideVehicle: RideVehicle? = null,
+    showShare: Boolean = true
+) {
+    val started = ride.status == RideStatus.IN_PROGRESS || ride.status == RideStatus.COMPLETED
+    val share = if (useBookedShare) ride.currentShareRm else ride.finalShareRm
+        ?: ride.estimatedSplitCostRm.takeIf { ride.hasFareEstimate }
     SectionCard(title = "Trip details") {
         if (showDriver) RideDriver(ride)
+        rideVehicle?.let { RideVehicleFields(it) }
         DetailRow(
             Icons.Default.Schedule,
-            if (inProgress) "Scheduled departure" else "Departs",
+            if (started) "Scheduled departure" else "Departs",
             formatDeparture(ride.departureEpochMillis)
         )
         if (ride.status != RideStatus.CANCELLED) {
-            val seats = if (inProgress) ride.bookedSeats else ride.availableSeats
+            val seats = if (started) ride.bookedSeats else ride.availableSeats
+            val checkedIn = ride.checkedInPassengerCount.takeIf { started }
             DetailRow(
                 Icons.Default.EventSeat,
-                if (inProgress) "Booked seats" else "Seats left",
-                "$seats of ${ride.totalSeats}"
+                when {
+                    checkedIn != null -> "Checked-in passengers"
+                    started -> "Booked seats"
+                    else -> "Seats left"
+                },
+                checkedIn?.toString() ?: "$seats of ${ride.totalSeats}"
             )
-            DetailRow(
-                Icons.Default.Payments,
-                "Est. share",
-                if (ride.baseFuelCostRm > 0.0) formatRinggit(ride.estimatedSplitCostRm) else "Calculated after booking"
-            )
-            if (!inProgress && ride.genderPreference.isNotBlank()) {
+            if (showShare) {
+                DetailRow(
+                    Icons.Default.Payments,
+                    if (ride.finalShareRm != null) "Final share" else "Est. share",
+                    share?.let(::formatRinggit) ?: "Fare estimate unavailable"
+                )
+            }
+            if (!started && ride.genderPreference.isNotBlank()) {
                 DetailRow(Icons.Default.People, "Who can join", ride.genderPreference)
             }
         }
     }
+}
+
+@Composable
+internal fun RideVehicleFields(vehicle: RideVehicle) {
+    if (vehicle.model.isNotBlank()) Text("Car model ${vehicle.model}")
+    if (vehicle.licensePlate.isNotBlank()) Text("Vehicle plate ${vehicle.licensePlate}")
 }
 
 @Composable

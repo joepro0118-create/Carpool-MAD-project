@@ -12,7 +12,9 @@ data class ActiveRide(
     val vehiclePlate: String = "",
     val passengerCapacity: Int = 6,
     val passengerCount: Int = 1,
-    val tollsRm: BigDecimal = BigDecimal.ZERO
+    val tollsRm: BigDecimal = BigDecimal.ZERO,
+    val vehicleModel: String = "",
+    val pickupPin: MapPoint? = null
 )
 
 data class MapPoint(val latitude: Double, val longitude: Double) {
@@ -22,6 +24,9 @@ data class MapPoint(val latitude: Double, val longitude: Double) {
 
     val coordinates: String
         get() = String.format(Locale.US, "%.6f, %.6f", latitude, longitude)
+
+    internal val mapsCoordinates: String
+        get() = "$latitude,$longitude"
 }
 
 data class RideRoute(val distanceMeters: Int, val points: List<MapPoint>) {
@@ -56,20 +61,22 @@ object RideMessages {
 
     fun routeLink(ride: ActiveRide): String =
         "https://www.google.com/maps/dir/?api=1&travelmode=driving" +
-            "&origin=${encode(ride.pickup)}&destination=${encode(ride.destination)}"
+            "&origin=${encode(ride.pickupPin?.mapsCoordinates ?: ride.pickup)}&destination=${encode(ride.destination)}"
 
     private fun StringBuilder.appendRide(ride: ActiveRide) {
         if (ride.driverName.isNotBlank()) appendLine("Driver: ${ride.driverName}")
+        if (ride.vehicleModel.isNotBlank()) appendLine("Car model: ${ride.vehicleModel}")
         if (ride.vehiclePlate.isNotBlank()) appendLine("Vehicle plate: ${ride.vehiclePlate}")
         if (ride.pickup.isNotBlank()) appendLine("Pickup: ${ride.pickup}")
+        ride.pickupPin?.let { appendLine("Saved pickup pin: ${locationLink(it)}") }
         if (ride.destination.isNotBlank()) appendLine("Destination: ${ride.destination}")
-        if (ride.pickup.isNotBlank() && ride.destination.isNotBlank()) {
+        if ((ride.pickupPin != null || ride.pickup.isNotBlank()) && ride.destination.isNotBlank()) {
             appendLine("Planned route: ${routeLink(ride)}")
         }
     }
 
     fun locationLink(point: MapPoint): String =
-        "https://www.google.com/maps/search/?api=1&query=${encode(point.coordinates)}"
+        "https://www.google.com/maps/search/?api=1&query=${encode(point.mapsCoordinates)}"
 
     private fun encode(value: String): String = URLEncoder.encode(value, Charsets.UTF_8.name())
 }

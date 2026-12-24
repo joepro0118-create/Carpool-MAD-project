@@ -51,6 +51,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -81,6 +82,7 @@ import com.um.carpool.core.ui.RideTopBar
 import com.um.carpool.core.ui.SectionCard
 import com.um.carpool.core.ui.UmRideTheme
 import com.um.carpool.feature.auth.domain.model.CampusCatalog
+import com.um.carpool.feature.auth.domain.model.RiderGender
 import com.um.carpool.feature.auth.domain.model.UserProfile
 import com.um.carpool.feature.auth.domain.model.VehicleInfo
 import org.koin.androidx.compose.koinViewModel
@@ -145,7 +147,10 @@ fun AuthFlowHost(
                     profile = uiState.userProfile,
                     emailFallback = uiState.email,
                     onRegisterOrUpdateVehicle = viewModel::openDriverRegistration,
-                    onLogout = viewModel::logout
+                    onLogout = viewModel::logout,
+                    onRiderGenderChanged = viewModel::updateRiderGender,
+                    isSavingRiderGender = uiState.isSavingRiderGender,
+                    riderGenderError = uiState.riderGenderError
                 )
             } else {
                 authenticatedContent(
@@ -805,8 +810,12 @@ fun AuthenticatedProfileSummaryScreen(
     onRegisterOrUpdateVehicle: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenTripTools: (() -> Unit)? = null
+    onOpenTripTools: (() -> Unit)? = null,
+    onRiderGenderChanged: ((RiderGender) -> Unit)? = null,
+    isSavingRiderGender: Boolean = false,
+    riderGenderError: String? = null
 ) {
+    var choosingGender by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         topBar = {
             RideTopBar(
@@ -878,6 +887,17 @@ fun AuthenticatedProfileSummaryScreen(
                 ProfileField("Gender preference", profile?.genderPreference?.ifBlank { "—" } ?: "—")
             }
 
+            if (profile != null && onRiderGenderChanged != null) {
+                SectionCard(title = "Booking eligibility") {
+                    ProfileField("Rider gender", profile.riderGender.label)
+                    Text("Used for rides with a Who can join rule.")
+                    OutlinedButton(onClick = { choosingGender = true }, enabled = !isSavingRiderGender) {
+                        Text(if (isSavingRiderGender) "Saving…" else "Change rider gender")
+                    }
+                    riderGenderError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            }
+
             SectionCard(title = "Vehicle") {
                 val vehicle = profile?.vehicleInfo
                 if (vehicle == null) {
@@ -901,6 +921,27 @@ fun AuthenticatedProfileSummaryScreen(
                 }
             }
         }
+    }
+    if (choosingGender && onRiderGenderChanged != null) {
+        AlertDialog(
+            onDismissRequest = { choosingGender = false },
+            title = { Text("Rider gender") },
+            text = {
+                Column {
+                    RiderGender.entries.forEach { gender ->
+                        TextButton(
+                            onClick = {
+                                choosingGender = false
+                                onRiderGenderChanged(gender)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(gender.label) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { choosingGender = false }) { Text("Cancel") } }
+        )
     }
 }
 

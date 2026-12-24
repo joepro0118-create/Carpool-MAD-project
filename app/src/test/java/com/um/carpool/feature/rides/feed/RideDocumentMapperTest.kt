@@ -6,6 +6,7 @@ import com.um.carpool.core.model.RideStatus
 import com.um.carpool.feature.rides.feed.data.RideDocumentMapper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.Date
 
@@ -83,5 +84,26 @@ class RideDocumentMapperTest {
     @Test
     fun `estimated split cost is zero when the trip cost is unknown`() {
         assertEquals(0.0, Ride(totalSeats = 3, availableSeats = 3).estimatedSplitCostRm, 0.0)
+        assertNull(Ride(totalSeats = 3, availableSeats = 2).currentShareRm)
+    }
+
+    @Test
+    fun `booked share follows booked seats and final share takes precedence`() {
+        val ride = Ride(totalSeats = 3, availableSeats = 2, baseFuelCostRm = 6.0)
+        assertEquals(3.0, ride.currentShareRm)
+        assertEquals(2.0, ride.estimatedSplitCostRm, 0.0001)
+        assertEquals(2.0, ride.copy(availableSeats = 1).currentShareRm)
+        assertEquals(3.5, ride.copy(status = RideStatus.COMPLETED, finalShareRm = 3.5).currentShareRm)
+    }
+
+    @Test
+    fun `ongoing share follows the check-in count including a solo drive`() {
+        val data = mapOf("status" to "IN_PROGRESS", "totalSeats" to 2L, "baseFuelCostRm" to 6.0)
+        val onePassenger = RideDocumentMapper.fromMap("r", data + ("checkedInPassengerCount" to 1L))
+        val solo = RideDocumentMapper.fromMap("r", data + ("checkedInPassengerCount" to 0L))
+
+        assertEquals(1, onePassenger.checkedInPassengerCount)
+        assertEquals(3.0, onePassenger.currentShareRm)
+        assertEquals(6.0, solo.currentShareRm)
     }
 }

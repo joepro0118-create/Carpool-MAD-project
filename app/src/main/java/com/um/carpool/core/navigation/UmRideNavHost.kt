@@ -1,6 +1,7 @@
 package com.um.carpool.core.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -19,11 +20,14 @@ import com.um.carpool.feature.auth.ui.AuthenticatedProfileSummaryScreen
 import com.um.carpool.feature.auth.ui.AuthViewModel
 import com.um.carpool.feature.cost_safety.domain.ActiveRide
 import com.um.carpool.feature.cost_safety.ui.ActiveRideScreen
+import com.um.carpool.feature.rides.booking.ui.BookingViewModel
 import com.um.carpool.feature.rides.booking.ui.MyRidesRoute
 import com.um.carpool.feature.rides.booking.ui.PostRideRoute
 import com.um.carpool.feature.rides.booking.ui.RideDetailRoute
 import com.um.carpool.feature.rides.pickup.PickupRoute
 import com.um.carpool.feature.rides.feed.ui.RideFeedRoute
+import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 
 /** The app's navigation graph. Use [UmRideRoutes] for route names. */
 @Composable
@@ -80,6 +84,7 @@ fun UmRideNavHost(
         // Role 1's screen; shares the activity-level AuthViewModel so sign-out works app-wide,
         // and exposes Role 4's "Ride tools" shortcut from the Profile summary.
         composable(UmRideRoutes.PROFILE) {
+            val authState by authViewModel.uiState.collectAsStateWithLifecycle()
             AuthFlowHost(
                 viewModel = authViewModel,
                 authenticatedContent = { profile, email, onVehicle, onLogout ->
@@ -89,6 +94,9 @@ fun UmRideNavHost(
                         emailFallback = email,
                         onRegisterOrUpdateVehicle = onVehicle,
                         onLogout = onLogout,
+                        onRiderGenderChanged = authViewModel::updateRiderGender,
+                        isSavingRiderGender = authState.isSavingRiderGender,
+                        riderGenderError = authState.riderGenderError,
                         onOpenTripTools = {
                             navController.navigate(
                                 UmRideRoutes.rideTools(
@@ -136,10 +144,23 @@ fun UmRideNavHost(
                 navArgument("driver") { type = NavType.StringType; defaultValue = "" },
                 navArgument("plate") { type = NavType.StringType; defaultValue = "" },
                 navArgument("capacity") { type = NavType.IntType; defaultValue = 6 },
-                navArgument("passengers") { type = NavType.IntType; defaultValue = 1 }
+                navArgument("passengers") { type = NavType.IntType; defaultValue = 1 },
+                navArgument(UmRideRoutes.RIDE_ID_ARG) { type = NavType.StringType; defaultValue = "" }
             )
-        ) { backStackEntry ->
-            val args = backStackEntry.arguments
+        ) { entry ->
+            val args = entry.arguments
+            val rideId = args?.getString(UmRideRoutes.RIDE_ID_ARG)
+            val (bookedRide, driverVehicle) = if (!rideId.isNullOrBlank()) {
+                val booking: BookingViewModel = koinViewModel(key = rideId) { parametersOf(rideId) }
+                val trip by booking.uiState.collectAsStateWithLifecycle()
+                val vehicle by booking.rideVehicle.collectAsStateWithLifecycle()
+                val ride = trip.ride.dataOrNull()
+                if (ride?.status == RideStatus.COMPLETED) {
+                    LaunchedEffect(entry) { navController.returnToRides(entry) }
+                    return@composable
+                }
+                if (trip.canSeeVehicle) ride to vehicle else null to null
+            } else null to null
             ActiveRideScreen(
                 initialRide = ActiveRide(
                     pickup = args?.getString("pickup").orEmpty(),
@@ -149,7 +170,9 @@ fun UmRideNavHost(
                     passengerCapacity = args?.getInt("capacity") ?: 6,
                     passengerCount = args?.getInt("passengers") ?: 1
                 ),
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                bookedRide = bookedRide,
+                driverVehicle = driverVehicle
             )
         }
     }
@@ -173,7 +196,8 @@ private fun NavHostController.openTripTools(ride: Ride) {
             destination = ride.destinationZone,
             driverName = ride.driverName,
             capacity = capacity,
-            passengers = ride.bookedSeats.coerceIn(1, capacity)
+            passengers = (ride.checkedInPassengerCount ?: ride.bookedSeats.coerceAtLeast(1)).coerceAtMost(capacity),
+            rideId = ride.id
         )
     )
 }

@@ -42,6 +42,7 @@ import com.um.carpool.feature.rides.booking.ui.BookingViewModel
 import com.um.carpool.feature.rides.booking.ui.RideLifecycleDialog
 import com.um.carpool.feature.rides.booking.ui.RideStatusBadge
 import com.um.carpool.feature.rides.booking.ui.RideTripDetails
+import com.um.carpool.feature.rides.booking.ui.RideVehicleFields
 import com.um.carpool.feature.rides.booking.ui.label
 import com.um.carpool.feature.rides.feed.domain.CAMPUS_ZONE
 import java.time.Instant
@@ -67,6 +68,7 @@ internal fun PickupRoute(
     val booking: BookingViewModel = koinViewModel(key = rideId) { parametersOf(rideId) }
     val pickup: PickupViewModel = viewModel(key = "pickup-$rideId") { PickupViewModel(rideId, context) }
     val trip by booking.uiState.collectAsStateWithLifecycle()
+    val vehicle by booking.rideVehicle.collectAsStateWithLifecycle()
     val state by pickup.uiState.collectAsStateWithLifecycle()
     val currentRide = trip.ride.dataOrNull()
     var lastRide by remember(rideId) { mutableStateOf<Ride?>(null) }
@@ -81,6 +83,7 @@ internal fun PickupRoute(
     val beforeStart = ride?.status?.isBeforeStart == true
     val showsTrip = ride?.status == RideStatus.IN_PROGRESS
     val isParticipant = trip.isMyRide || trip.isBookedByMe
+    val visibleVehicle = vehicle.takeIf { trip.canSeeVehicle }
     val canUsePickup = beforeStart && isParticipant
     val canEditPin = beforeStart && trip.isMyRide
 
@@ -231,6 +234,10 @@ internal fun PickupRoute(
                 if (mapsError) Text("Couldn't open Google Maps.", color = MaterialTheme.colorScheme.error)
             }
 
+            if (beforeStart && visibleVehicle != null) {
+                SectionCard(title = "Driver vehicle") { RideVehicleFields(visibleVehicle) }
+            }
+
             if (!showsTrip) {
                 SectionCard(title = "Live locations") {
                     when {
@@ -277,7 +284,7 @@ internal fun PickupRoute(
                 OutlinedButton(onClick = { onOpenRideTools(ride) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Cost split & safety")
                 }
-                RideTripDetails(ride, showDriver = true)
+                RideTripDetails(ride, showDriver = true, useBookedShare = true, rideVehicle = visibleVehicle)
             }
         }
         if (canEditPin && editingPin) {
@@ -333,7 +340,7 @@ internal fun PickupRoute(
     if (ride != null) {
         trip.lifecycleDialog?.let { dialog ->
             val estimate = preview.route?.distanceKm?.toDouble()
-            val completionRide = if (estimate != null && ride.estimatedDistanceKm <= 0.0) {
+            val completionRide = if (estimate != null && estimate > 0.0) {
                 ride.copy(estimatedDistanceKm = estimate)
             } else ride
             RideLifecycleDialog(

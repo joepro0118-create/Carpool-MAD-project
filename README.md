@@ -130,7 +130,7 @@ In **My Rides**, open a ride and tap **Pickup map**. The driver places the fixed
 
 Starting the ride opens **Trip map** for the driver and for passengers viewing that ride. Ongoing rides also open the map from **My Rides**. It displays the pickup, destination and driving route when Google Routes is configured. **Open route in Google Maps** is available when the in-app route cannot load. The driver can complete the ride from the map.
 
-The `updateRideLifecycle` callable verifies the driver's ownership and completes the ride and its private event in one transaction. The event records the road distance and the passenger IDs from existing bookings. The carbon function credits a shared trip once and updates personal and faculty totals together. Trips without a booked passenger earn zero credit.
+The driver checks in passengers on the **Pickup map** before starting the ride. The `updateRideLifecycle` callable uses those check-ins to split the final fare and record the participants for Impact in one transaction. Passengers who miss check-in have no fare to settle. The carbon function credits a shared trip once and updates personal and faculty totals together. Trips without a checked-in passenger earn zero credit.
 
 Use `./gradlew testDebugUnitTest` and `./gradlew connectedDebugAndroidTest` for Android checks, and `npm --prefix functions ci` followed by `npm --prefix functions test` for the backend. To include the Firestore rules and carbon transaction checks, start the Firestore emulator and set `FIRESTORE_EMULATOR_HOST` to its loopback address before running the backend tests.
 

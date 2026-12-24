@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
@@ -47,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,7 +64,9 @@ import com.um.carpool.core.ui.UmRideTheme
 import com.um.carpool.feature.auth.domain.model.CampusCatalog
 import com.um.carpool.feature.auth.domain.model.UserProfile
 import com.um.carpool.feature.auth.domain.model.VehicleInfo
+import com.um.carpool.feature.cost_safety.domain.CostCalculator
 import com.um.carpool.feature.rides.feed.domain.CAMPUS_ZONE
+import com.um.carpool.feature.rides.feed.ui.formatRinggit
 import org.koin.androidx.compose.koinViewModel
 import java.time.Instant
 import java.time.LocalDate
@@ -102,7 +106,9 @@ fun PostRideRoute(
         onSeatsSelected = viewModel::onSeatsSelected,
         onGenderPreferenceSelected = viewModel::onGenderPreferenceSelected,
         onSubmit = viewModel::submit,
-        modifier = modifier
+        modifier = modifier,
+        onDistanceChanged = viewModel::onDistanceChanged,
+        onTollsChanged = viewModel::onTollsChanged
     )
 }
 
@@ -118,7 +124,9 @@ fun PostRideScreen(
     onSeatsSelected: (Int) -> Unit,
     onGenderPreferenceSelected: (String) -> Unit,
     onSubmit: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDistanceChanged: (String) -> Unit = {},
+    onTollsChanged: (String) -> Unit = {}
 ) {
     when (val profile = state.profile) {
         Resource.Loading -> LoadingStateView(modifier = modifier, message = "Loading your profile...")
@@ -149,6 +157,8 @@ fun PostRideScreen(
                 onSeatsSelected = onSeatsSelected,
                 onGenderPreferenceSelected = onGenderPreferenceSelected,
                 onSubmit = onSubmit,
+                onDistanceChanged = onDistanceChanged,
+                onTollsChanged = onTollsChanged,
                 modifier = modifier
             )
         }
@@ -166,6 +176,8 @@ private fun PostRideForm(
     onSeatsSelected: (Int) -> Unit,
     onGenderPreferenceSelected: (String) -> Unit,
     onSubmit: () -> Unit,
+    onDistanceChanged: (String) -> Unit,
+    onTollsChanged: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
@@ -233,6 +245,35 @@ private fun PostRideForm(
                 }
             }
             state.errors.seats?.let { ErrorText(it) }
+        }
+
+        SectionCard(title = "Fare estimate") {
+            OutlinedTextField(
+                value = state.distance,
+                onValueChange = onDistanceChanged,
+                label = { Text("Estimated road distance (km)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                isError = state.errors.distance != null,
+                supportingText = state.errors.distance?.let { { Text(it) } },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = state.tolls,
+                onValueChange = onTollsChanged,
+                label = { Text("Estimated tolls (RM, optional)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                isError = state.errors.tolls != null,
+                supportingText = state.errors.tolls?.let { { Text(it) } },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            val distance = state.distanceKm
+            val tolls = state.tollsRm
+            if (distance != null && tolls != null) {
+                val fare = CostCalculator.calculate(distance, tolls, passengers = 1)
+                Text("${formatRinggit(fare.perPersonRm.toDouble())} each with one passenger")
+            }
         }
 
         SectionCard(title = "Who can join") {

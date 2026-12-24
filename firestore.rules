@@ -19,6 +19,43 @@ service cloud.firestore {
       return /databases/$(database)/documents/rides/$(rideId);
     }
 
+    function profilePath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function vehicleHasCapacity(vehicle, seats) {
+      let model = vehicle.get('model', '');
+      let plate = vehicle.get('licensePlate', vehicle.get('plate', ''));
+      let capacity = vehicle.get('seatCapacity', vehicle.get('seats', 0));
+      return model is string && model.matches('.*[^[:space:]].*[^[:space:]].*')
+        && plate is string && plate.matches('^[A-Za-z0-9 ]{2,12}$')
+        && plate.matches('.*[A-Za-z].*') && plate.matches('.*[0-9].*')
+        && capacity is int && capacity >= 1 && capacity <= 6
+        && seats is int && seats >= 1 && seats <= capacity;
+    }
+
+    function driverCanOfferSeats(driverId, seats) {
+      let profile = getAfter(profilePath(driverId)).data;
+      return profile is map && profile.get('vehicleInfo', null) is map
+        && vehicleHasCapacity(profile.vehicleInfo, seats);
+    }
+
+    function riderHasGender(gender) {
+      let profile = getAfter(profilePath(request.auth.uid)).data;
+      return profile is map && profile.get('riderGender', 'UNSPECIFIED') == gender;
+    }
+
+    function canJoinRide(ride) {
+      let preference = ride.get('genderPreference', 'No Preference');
+      return preference in ['No Preference', '']
+        || (preference == 'Female Only' && riderHasGender('FEMALE'))
+        || (preference == 'Male Only' && riderHasGender('MALE'));
+    }
+
+    function validRiderGender(profile) {
+      return profile.get('riderGender', 'UNSPECIFIED') in ['UNSPECIFIED', 'FEMALE', 'MALE'];
+    }
+
     function bookingPath(rideId, riderId) {
       return /databases/$(database)/documents/rides/$(rideId)/bookings/$(riderId);
     }
@@ -27,7 +64,7 @@ service cloud.firestore {
       return ride.keys().hasOnly([
           'driverId', 'driverName', 'driverVerified', 'originFaculty', 'destinationZone',
           'departureTimestamp', 'availableSeats', 'totalSeats', 'estimatedDistanceKm',
-          'baseFuelCostRm', 'genderPreference', 'status', 'createdAt'
+          'baseFuelCostRm', 'tollsRm', 'genderPreference', 'status', 'createdAt'
         ])
         && ride.driverId == request.auth.uid
         && ride.driverName is string
@@ -35,11 +72,18 @@ service cloud.firestore {
         && ride.originFaculty is string
         && ride.destinationZone is string
         && ride.departureTimestamp > request.time
-        && ride.totalSeats is int && ride.totalSeats >= 1 && ride.totalSeats <= 6
+        && driverCanOfferSeats(request.auth.uid, ride.totalSeats)
         && ride.availableSeats is int && ride.availableSeats == ride.totalSeats
         && ride.estimatedDistanceKm is number && ride.estimatedDistanceKm >= 0
         && ride.baseFuelCostRm is number && ride.baseFuelCostRm >= 0
-        && ride.genderPreference is string
+        && (!('tollsRm' in ride) || (
+          ride.tollsRm is number && ride.tollsRm >= 0 && ride.tollsRm <= 9999999.99
+          && ride.estimatedDistanceKm > 0 && ride.estimatedDistanceKm <= 9999999.999
+          && math.round(ride.baseFuelCostRm * 100)
+             == math.round(math.round(ride.estimatedDistanceKm * 1000) / 40.0)
+                + math.round(ride.tollsRm * 100)
+        ))
+        && ride.genderPreference in ['No Preference', 'Female Only', 'Male Only']
         && ride.status == 'OPEN'
         && ride.createdAt == request.time;
     }
@@ -49,6 +93,9 @@ service cloud.firestore {
         && before.status == 'OPEN'
         && before.departureTimestamp >= request.time
         && before.availableSeats is int && before.availableSeats > 0
+        && driverCanOfferSeats(before.driverId, before.totalSeats)
+        && before.availableSeats <= before.totalSeats
+        && canJoinRide(before)
         && after.diff(before).affectedKeys().hasOnly(['availableSeats', 'status'])
         && after.availableSeats is int && after.availableSeats == before.availableSeats - 1
         && after.status == (after.availableSeats == 0 ? 'FULL' : 'OPEN');
@@ -75,8 +122,10 @@ service cloud.firestore {
     match /users/{uid} {
       allow get: if ownProfile(uid);
       allow create: if ownProfile(uid)
+        && validRiderGender(request.resource.data)
         && request.resource.data.get('totalCo2SavedKg', 0) == 0;
       allow update: if ownProfile(uid)
+        && validRiderGender(request.resource.data)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['totalCo2SavedKg']);
     }
 
@@ -92,6 +141,9 @@ service cloud.firestore {
 
       match /bookings/{riderId} {
         allow get: if ownProfile(riderId);
+        allow read: if verifiedCampusAccount()
+          && get(ridePath(rideId)).data.driverId == request.auth.uid
+          && get(ridePath(rideId)).data.status == 'COMPLETED';
         allow create: if verifiedCampusAccount() && request.auth.uid == riderId
           && validNewBooking(rideId, riderId, request.resource.data)
           && consumesOneSeat(get(ridePath(rideId)).data, getAfter(ridePath(rideId)).data);
