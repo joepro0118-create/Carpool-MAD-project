@@ -38,6 +38,7 @@ import com.um.carpool.core.ui.PrimaryButton
 import com.um.carpool.core.ui.SectionCard
 import com.um.carpool.feature.cost_safety.domain.ActiveRide
 import com.um.carpool.feature.cost_safety.domain.RideMessages
+import com.um.carpool.feature.rides.booking.domain.RideLifecycleAction
 import com.um.carpool.feature.rides.booking.ui.BookingViewModel
 import com.um.carpool.feature.rides.booking.ui.RideLifecycleDialog
 import com.um.carpool.feature.rides.booking.ui.RideStatusBadge
@@ -70,6 +71,7 @@ internal fun PickupRoute(
     val trip by booking.uiState.collectAsStateWithLifecycle()
     val vehicle by booking.rideVehicle.collectAsStateWithLifecycle()
     val state by pickup.uiState.collectAsStateWithLifecycle()
+    val savingCheckIn = state.checkingInPassengerId != null
     val currentRide = trip.ride.dataOrNull()
     var lastRide by remember(rideId) { mutableStateOf<Ride?>(null) }
     LaunchedEffect(currentRide) { currentRide?.let { lastRide = it } }
@@ -263,13 +265,17 @@ internal fun PickupRoute(
                                 val own = person.id == pickup.userId
                                 val name = if (own) "You" else person.name
                                 val message = when {
+                                    person.id == state.checkingInPassengerId -> "Saving check-in…"
                                     person.checkedIn -> "Checked in"
                                     person.point != null && person.updatedAt != null -> "Updated ${pickupTimeText(person.updatedAt)}"
                                     else -> "Location unavailable"
                                 }
                                 Text("$name · $message")
-                                if (trip.isMyRide && !own && !person.checkedIn) {
-                                    OutlinedButton(onClick = { pickup.checkIn(person.id) }, enabled = !state.working) {
+                                if (trip.isMyRide && !own && !person.checkedIn && person.id != state.checkingInPassengerId) {
+                                    OutlinedButton(
+                                        onClick = { pickup.checkIn(person.id) },
+                                        enabled = !state.working && !savingCheckIn
+                                    ) {
                                         Text("Check in ${person.name}")
                                     }
                                 }
@@ -330,7 +336,12 @@ internal fun PickupRoute(
         } else {
             trip.driverAction?.let { action ->
                 PrimaryButton(
-                    onClick = { booking.onLifecycleActionClicked(action) },
+                    enabled = action != RideLifecycleAction.START || !savingCheckIn,
+                    onClick = {
+                        if (action != RideLifecycleAction.START || pickup.uiState.value.checkingInPassengerId == null) {
+                            booking.onLifecycleActionClicked(action)
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
                 ) { Text(action.label) }
             }
@@ -346,8 +357,12 @@ internal fun PickupRoute(
             RideLifecycleDialog(
                 completionRide,
                 dialog,
-                trip.canPerform(dialog.action),
-                booking::onConfirmLifecycleAction,
+                trip.canPerform(dialog.action) && (dialog.action != RideLifecycleAction.START || !savingCheckIn),
+                { distance ->
+                    if (dialog.action != RideLifecycleAction.START || pickup.uiState.value.checkingInPassengerId == null) {
+                        booking.onConfirmLifecycleAction(distance)
+                    }
+                },
                 booking::onDismissLifecycleDialog
             )
         }

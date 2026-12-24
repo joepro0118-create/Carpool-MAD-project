@@ -41,6 +41,7 @@ internal data class PickupUiState(
     val canShare: Boolean = false,
     val sharing: Boolean = false,
     val working: Boolean = false,
+    val checkingInPassengerId: String? = null,
     val statusMessage: String? = null,
     val actionError: String? = null
 )
@@ -122,12 +123,20 @@ internal class PickupViewModel(private val rideId: String, context: Context) : V
         onSaved()
     }
 
-    fun checkIn(passengerId: String) = perform {
-        call("CHECK_IN", mapOf("passengerId" to passengerId))
-        state.update { value ->
-            value.copy(people = value.people.map {
-                if (it.id == passengerId) it.copy(checkedIn = true, point = null) else it
-            })
+    fun checkIn(passengerId: String) {
+        if (state.value.working || state.value.checkingInPassengerId != null) return
+        state.update { it.copy(checkingInPassengerId = passengerId) }
+        perform {
+            try {
+                call("CHECK_IN", mapOf("passengerId" to passengerId))
+                state.update { value ->
+                    value.copy(people = value.people.map {
+                        if (it.id == passengerId) it.copy(checkedIn = true, point = null) else it
+                    })
+                }
+            } finally {
+                state.update { it.copy(checkingInPassengerId = null) }
+            }
         }
     }
 
