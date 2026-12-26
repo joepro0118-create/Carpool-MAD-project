@@ -16,9 +16,10 @@ import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +46,7 @@ import com.um.carpool.core.model.RideVehicle
 import com.um.carpool.core.presentation.ErrorStateView
 import com.um.carpool.core.presentation.LoadingStateView
 import com.um.carpool.core.ui.IconBadge
+import com.um.carpool.core.ui.MemberAvatar
 import com.um.carpool.core.ui.PrimaryButton
 import com.um.carpool.core.ui.SectionCard
 import com.um.carpool.core.ui.UmRideTheme
@@ -242,8 +244,15 @@ private fun RideDetailContent(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            SectionCard(title = "Route") {
-                RideStatusBadge(ride)
+            SectionCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Route", style = MaterialTheme.typography.titleMedium)
+                    RideStatusBadge(ride)
+                }
                 RideRoute(ride.originFaculty, ride.destinationZone)
                 RideDriver(ride)
                 rideVehicle?.let { RideVehicleFields(it) }
@@ -324,8 +333,8 @@ internal fun RideTripDetails(
 
 @Composable
 internal fun RideVehicleFields(vehicle: RideVehicle) {
-    if (vehicle.model.isNotBlank()) Text("Car model ${vehicle.model}")
-    if (vehicle.licensePlate.isNotBlank()) Text("Vehicle plate ${vehicle.licensePlate}")
+    if (vehicle.model.isNotBlank()) DetailRow(Icons.Outlined.DirectionsCar, "Car model", vehicle.model)
+    if (vehicle.licensePlate.isNotBlank()) DetailRow(Icons.Outlined.Badge, "Vehicle plate", vehicle.licensePlate)
 }
 
 @Composable
@@ -334,7 +343,7 @@ private fun RideDriver(ride: Ride) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        IconBadge(Icons.Default.Person, Modifier.size(36.dp))
+        MemberAvatar(ride.driverName, Modifier.size(38.dp))
         Column(modifier = Modifier.weight(1f, fill = false)) {
             Text(
                 "Driver",

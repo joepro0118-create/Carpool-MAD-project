@@ -16,11 +16,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.outlined.EventSeat
-import androidx.compose.material.icons.outlined.Payments
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.TripOrigin
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -31,13 +30,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.um.carpool.core.model.Ride
-import com.um.carpool.core.ui.IconBadge
+import com.um.carpool.core.ui.MemberAvatar
 import com.um.carpool.core.ui.UmRideTheme
 import com.um.carpool.feature.rides.feed.domain.CAMPUS_ZONE
 import java.time.Instant
@@ -66,41 +67,46 @@ fun RideCard(
             .testTag("ride_card_${ride.id}"),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow, contentColor = colors.onSurface),
-        border = BorderStroke(1.dp, colors.outlineVariant)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp, pressedElevation = 1.dp),
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.7f))
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            DriverRow(ride)
-            RideRoute(ride.originFaculty, ride.destinationZone)
-            HorizontalDivider()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    IconText(Icons.Outlined.Schedule, formatDeparture(ride.departureEpochMillis))
-                    IconText(
-                        icon = Icons.Outlined.Payments,
-                        text = if (ride.hasFareEstimate) {
-                            "Est. ${formatRinggit(ride.estimatedSplitCostRm)} per person"
-                        } else {
-                            "Fare estimate unavailable"
-                        }
+                    Icon(Icons.Outlined.Schedule, null, Modifier.size(18.dp), tint = colors.primary)
+                    Text(formatDeparture(ride.departureEpochMillis), style = MaterialTheme.typography.labelLarge)
+                }
+                SeatsLeftBadge(ride.availableSeats)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { RideRoute(ride.originFaculty, ride.destinationZone) }
+                if (ride.hasFareEstimate) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            formatRinggit(ride.estimatedSplitCostRm),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.primary
+                        )
+                        Text("Est. per person", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                    }
+                } else {
+                    Text(
+                        "Fare estimate unavailable",
+                        Modifier.weight(0.6f),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant
                     )
                 }
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(20.dp)
-                )
             }
+            HorizontalDivider(color = colors.outlineVariant)
+            DriverRow(ride)
         }
     }
 }
@@ -112,7 +118,7 @@ private fun DriverRow(ride: Ride) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        IconBadge(Icons.Outlined.Person, Modifier.size(34.dp))
+        MemberAvatar(ride.driverName, Modifier.size(32.dp))
         Row(
             modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
@@ -134,53 +140,42 @@ private fun DriverRow(ride: Ride) {
                 )
             }
         }
-        SeatsLeftBadge(ride.availableSeats)
+        Icon(
+            Icons.AutoMirrored.Filled.ArrowForward,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.primary
+        )
     }
 }
 
 @Composable
-internal fun RideRoute(pickup: String, destination: String) {
+internal fun RideRoute(
+    pickup: String,
+    destination: String,
+    destinationTint: Color = MaterialTheme.colorScheme.primary
+) {
     Column {
-        RouteStop(Icons.Outlined.TripOrigin, "Pickup", pickup)
+        RouteStop(Icons.Outlined.TripOrigin, "Pickup", pickup, MaterialTheme.colorScheme.primary)
         Box(
             Modifier
                 .padding(start = 8.dp)
                 .width(2.dp)
-                .height(8.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                .height(10.dp)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), CircleShape)
         )
-        RouteStop(Icons.Outlined.Place, "Destination", destination)
+        RouteStop(Icons.Rounded.Place, "Destination", destination, destinationTint)
     }
 }
 
 @Composable
-private fun RouteStop(icon: ImageVector, label: String, location: String) {
+private fun RouteStop(icon: ImageVector, label: String, location: String, tint: Color) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-        Text(location, style = MaterialTheme.typography.titleMedium)
-    }
-}
-
-@Composable
-private fun IconText(icon: ImageVector, text: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp)
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(18.dp))
+        Text(location, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -189,9 +184,9 @@ private fun SeatsLeftBadge(seatsLeft: Int) {
     // The last seat is highlighted so riders know to book quickly.
     val lastSeat = seatsLeft == 1
     val container =
-        if (lastSeat) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer
+        if (lastSeat) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer
     val content =
-        if (lastSeat) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
+        if (lastSeat) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer
     Surface(color = container, contentColor = content, shape = CircleShape) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),

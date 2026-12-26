@@ -2,6 +2,7 @@ package com.um.carpool.core.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,10 +42,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.um.carpool.R
 
 @Composable
 fun PrimaryButton(
@@ -58,6 +66,7 @@ fun PrimaryButton(
         modifier = modifier.heightIn(min = 50.dp),
         enabled = enabled,
         shape = MaterialTheme.shapes.medium,
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp, pressedElevation = 0.dp),
         contentPadding = contentPadding,
         content = content
     )
@@ -91,7 +100,8 @@ internal fun RideTopBar(
 ) {
     TopAppBar(
         title = {
-            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = if (onBack == null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
         navigationIcon = {
             if (onBack != null) {
@@ -117,14 +127,20 @@ internal fun SectionCard(
         shape = MaterialTheme.shapes.large,
         color = colors.surfaceContainerLow,
         contentColor = colors.onSurface,
-        border = BorderStroke(1.dp, colors.outlineVariant)
+        shadowElevation = 2.dp,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.7f))
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (title != null) {
-                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    title,
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
             }
             content()
         }
@@ -149,6 +165,62 @@ internal fun IconBadge(
 }
 
 @Composable
+internal fun MemberAvatar(name: String, modifier: Modifier = Modifier) {
+    val initials = remember(name) {
+        name.trim().split(Regex("\\s+")).take(2).mapNotNull { it.firstOrNull() }
+            .joinToString("").uppercase().ifBlank { "UM" }
+    }
+    Box(
+        modifier = modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            initials,
+            modifier = Modifier.clearAndSetSemantics {},
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+internal fun CampusBanner(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val largeText = LocalDensity.current.fontScale > 1.3f
+    Box(
+        modifier = modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
+            .background(Color(0xFFD5EEFF)),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Image(
+            painter = painterResource(R.drawable.campus_ride),
+            contentDescription = null,
+            modifier = Modifier.matchParentSize(),
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.Center,
+            alpha = if (largeText) 0.18f else 1f
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth(if (largeText) 1f else 0.52f)
+                .padding(start = 18.dp, top = 18.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = Color(0xFF0B2753)
+            )
+            content()
+        }
+    }
+}
+
+@Composable
 internal fun BrandCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
@@ -157,7 +229,7 @@ internal fun BrandCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.extraLarge)
-            .background(Brush.linearGradient(listOf(Color(0xFF102C69), Color(0xFF2056C7))))
+            .background(Brush.linearGradient(listOf(Color(0xFF103C9A), Color(0xFF1261E8), Color(0xFF1881E9))))
     ) {
         Canvas(Modifier.matchParentSize()) {
             val start = Offset(size.width * 0.65f, size.height * 0.93f)

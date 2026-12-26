@@ -33,7 +33,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Pin
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Route
-import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
@@ -74,10 +74,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.um.carpool.core.ui.BrandCard
+import com.um.carpool.core.ui.CampusBanner
+import com.um.carpool.core.ui.MemberAvatar
 import com.um.carpool.core.ui.ChoiceChip
 import com.um.carpool.core.ui.FacultyBadge
-import com.um.carpool.core.ui.IconBadge
+import com.um.carpool.core.ui.BrandCard
 import com.um.carpool.core.ui.PrimaryButton
 import com.um.carpool.core.ui.RideTopBar
 import com.um.carpool.core.ui.SectionCard
@@ -191,17 +192,11 @@ fun LoginScreen(
             .padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        BrandCard {
-            IconBadge(
-                Icons.Default.DirectionsCar,
-                containerColor = Color.White.copy(alpha = 0.17f),
-                contentColor = Color.White
-            )
-            Text("UM-Ride", style = MaterialTheme.typography.headlineMedium)
+        CampusBanner(title = "UM-Ride") {
             Text(
                 text = "Carpooling for Universiti Malaya",
-                style = MaterialTheme.typography.bodyLarge,
-                color = Color.White.copy(alpha = 0.9f)
+                style = MaterialTheme.typography.titleMedium,
+                color = Color(0xFF234673)
             )
         }
         SectionCard(title = "Sign in") {
@@ -897,12 +892,12 @@ fun AuthenticatedProfileSummaryScreen(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            SectionCard {
+            BrandCard {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    IconBadge(Icons.Default.VerifiedUser, Modifier.size(50.dp))
+                    MemberAvatar(profile?.fullName.orEmpty(), Modifier.size(52.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = profile?.fullName?.ifBlank { "UM Student" } ?: "UM Student",
@@ -911,19 +906,27 @@ fun AuthenticatedProfileSummaryScreen(
                         Text(
                             text = profile?.siswaEmail?.ifBlank { emailFallback } ?: emailFallback,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = Color.White.copy(alpha = 0.94f)
                         )
                     }
                 }
                 if (profile != null && onEditProfile != null) {
-                    OutlinedButton(onClick = onEditProfile, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(
+                        onClick = onEditProfile,
+                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                            containerColor = Color.White,
+                            contentColor = Color(0xFF1048B0)
+                        )
+                    ) {
+                        Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text("Edit Profile")
                     }
                 }
             }
 
             if (onOpenTripTools != null) {
-                PrimaryButton(onClick = onOpenTripTools, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onOpenTripTools, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Ride tools")

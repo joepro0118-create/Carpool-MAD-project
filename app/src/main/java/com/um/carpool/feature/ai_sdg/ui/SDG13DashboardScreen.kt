@@ -2,12 +2,15 @@ package com.um.carpool.feature.ai_sdg.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Eco
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -18,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -83,7 +87,13 @@ fun SDG13DashboardScreen(impact: Resource<CarbonDashboard>, onRetry: () -> Unit)
                 item {
                     val kg = impact.data.personalKg
                     BrandCard {
-                        Text("Lifetime impact", style = MaterialTheme.typography.titleMedium)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Eco, null)
+                            Text("Lifetime impact", style = MaterialTheme.typography.titleMedium)
+                        }
                         Text("${formatNumber(kg)} kg CO₂ avoided", style = MaterialTheme.typography.headlineMedium)
                         Text(
                             "${formatNumber(CarbonCalculator.treeEquivalents(kg), 3)} tree equivalents",
@@ -106,10 +116,20 @@ fun SDG13DashboardScreen(impact: Resource<CarbonDashboard>, onRetry: () -> Unit)
                             )
                         }
                         impact.data.faculties.forEachIndexed { index, entry ->
-                            if (index > 0) HorizontalDivider()
-                            Text(
-                                "${index + 1}. ${entry.faculty} · ${formatNumber(entry.kilograms)} kg CO₂",
-                                style = MaterialTheme.typography.titleMedium
+                            val top = impact.data.faculties.first().kilograms.toDouble()
+                            val fraction = if (top > 0) (entry.kilograms.toDouble() / top).toFloat() else 0f
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("${index + 1}. ${entry.faculty}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                Text("${formatNumber(entry.kilograms)} kg CO₂", style = MaterialTheme.typography.labelLarge)
+                            }
+                            LinearProgressIndicator(
+                                progress = { fraction.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth(),
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
                             )
                         }
                     }

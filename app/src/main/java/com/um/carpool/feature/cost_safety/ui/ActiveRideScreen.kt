@@ -28,7 +28,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,14 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.LatLngBounds
-import com.google.maps.android.compose.GoogleMap
-import com.google.maps.android.compose.Marker
-import com.google.maps.android.compose.MarkerState
-import com.google.maps.android.compose.Polyline
-import com.google.maps.android.compose.rememberCameraPositionState
 import com.um.carpool.BuildConfig
 import com.um.carpool.core.model.Ride
 import com.um.carpool.core.model.RideVehicle
@@ -62,7 +53,10 @@ import com.um.carpool.feature.cost_safety.domain.MapPoint
 import com.um.carpool.feature.cost_safety.domain.RideMessages
 import com.um.carpool.feature.cost_safety.domain.RideRoute
 import com.um.carpool.feature.rides.feed.ui.formatRinggit
+import com.um.carpool.feature.rides.pickup.TripMap
+import com.um.carpool.feature.rides.pickup.TripRoutePreview
 import com.um.carpool.feature.rides.pickup.campusPickupAddress
+import com.um.carpool.feature.rides.pickup.pickupPoint
 import com.um.carpool.feature.rides.pickup.tripDestinationAddress
 import java.math.BigDecimal
 import kotlinx.coroutines.CancellationException
@@ -390,26 +384,22 @@ private fun RideField(
 
 @Composable
 internal fun ActiveRideMapScreen(route: RideRoute, pickup: String, destination: String, pickupPin: MapPoint? = null) {
-    val points = remember(route) { route.points.map { LatLng(it.latitude, it.longitude) } }
-    val camera = rememberCameraPositionState()
-    val routeColor = MaterialTheme.colorScheme.primary
-    val pickupPosition = pickupPin?.let { LatLng(it.latitude, it.longitude) } ?: points.first()
-    val pickupMarker = remember(pickupPosition) { MarkerState(position = pickupPosition) }
-    val destinationMarker = remember(points.last()) { MarkerState(position = points.last()) }
-    var mapLoaded by remember { mutableStateOf(false) }
-    LaunchedEffect(mapLoaded, points, pickupPosition) {
-        if (mapLoaded) {
-            val bounds = LatLngBounds.builder().include(pickupPosition).apply { points.forEach { include(it) } }.build()
-            camera.move(CameraUpdateFactory.newLatLngBounds(bounds, 60))
-        }
+    val preview = remember(route, pickupPin) {
+        TripRoutePreview(
+            route = route,
+            origin = (pickupPin ?: route.points.first()).pickupPoint(),
+            destination = route.points.last().pickupPoint()
+        )
     }
-    GoogleMap(
-        modifier = Modifier.fillMaxWidth().height(230.dp),
-        cameraPositionState = camera,
-        onMapLoaded = { mapLoaded = true }
-    ) {
-        Marker(state = pickupMarker, title = pickup)
-        Marker(state = destinationMarker, title = destination)
-        Polyline(points = points, color = routeColor, width = 10f)
-    }
+    TripMap(
+        originName = pickup,
+        destinationName = destination,
+        pin = preview.origin,
+        draft = null,
+        focus = null,
+        preview = preview,
+        people = emptyList(),
+        userId = "",
+        modifier = Modifier.height(270.dp)
+    )
 }

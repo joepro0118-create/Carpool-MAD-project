@@ -71,7 +71,7 @@ fun EmptyStateView(
 ) {
     MessageStateView(
         icon = icon,
-        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+        iconTint = MaterialTheme.colorScheme.primary,
         title = title,
         message = message,
         modifier = modifier.testTag(StateViewTags.EMPTY)
@@ -128,8 +128,8 @@ private fun MessageStateView(
     ) {
         IconBadge(
             icon = icon,
-            modifier = Modifier.size(52.dp),
-            containerColor = iconTint.copy(alpha = 0.13f),
+            modifier = Modifier.size(64.dp),
+            containerColor = iconTint.copy(alpha = 0.1f),
             contentColor = iconTint
         )
         Text(

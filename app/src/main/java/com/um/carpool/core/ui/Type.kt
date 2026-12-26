@@ -14,14 +14,16 @@ internal val UmRideTypography = MaterialType.copy(
         fontWeight = FontWeight.ExtraBold
     ),
     headlineSmall = MaterialType.headlineSmall.copy(
-        letterSpacing = (-0.4).sp,
+        letterSpacing = (-0.7).sp,
         fontWeight = FontWeight.Bold
     ),
     titleLarge = MaterialType.titleLarge.copy(
-        letterSpacing = (-0.25).sp,
+        fontSize = 21.sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.55).sp,
         fontWeight = FontWeight.Bold
     ),
-    titleMedium = MaterialType.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+    titleMedium = MaterialType.titleMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
     bodyLarge = MaterialType.bodyLarge.copy(lineHeight = 23.sp, letterSpacing = 0.sp),
     bodyMedium = MaterialType.bodyMedium.copy(lineHeight = 20.sp, letterSpacing = 0.sp),
     labelLarge = MaterialType.labelLarge.copy(fontWeight = FontWeight.Bold),

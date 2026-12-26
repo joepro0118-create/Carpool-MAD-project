@@ -14,14 +14,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.FilterAltOff
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -55,7 +55,7 @@ import com.um.carpool.core.model.TimeSlot
 import com.um.carpool.core.presentation.EmptyStateView
 import com.um.carpool.core.presentation.ErrorStateView
 import com.um.carpool.core.presentation.LoadingStateView
-import com.um.carpool.core.ui.BrandCard
+import com.um.carpool.core.ui.CampusBanner
 import com.um.carpool.core.ui.ChoiceChip
 import com.um.carpool.core.ui.UmRideTheme
 import com.um.carpool.feature.rides.feed.domain.RideFilter
@@ -110,7 +110,7 @@ fun RideFeedScreen(
         modifier = modifier
             .fillMaxSize()
             .testTag("ride_feed_list"),
-        contentPadding = PaddingValues(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 20.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (onCommuteSearch != null) {
@@ -119,18 +119,19 @@ fun RideFeedScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         "Upcoming rides",
                         modifier = Modifier.weight(1f).semantics { heading() },
-                        style = MaterialTheme.typography.headlineSmall
+                        style = MaterialTheme.typography.titleLarge
                     )
                     if (ridesState is Resource.Success && ridesState.data.isNotEmpty()) {
                         val count = ridesState.data.size
-                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
                             Text(
                                 if (count == 1) "1 ride" else "$count rides",
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -182,25 +183,18 @@ fun RideFeedScreen(
 
 @Composable
 private fun CommuteSearchCard(onOpen: () -> Unit) {
-    BrandCard {
-        Text("Find a carpool", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            "Search by pickup, destination and time.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.9f)
-        )
+    CampusBanner(title = "Find a carpool") {
         Button(
             onClick = onOpen,
-            modifier = Modifier.padding(top = 4.dp),
             shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF143977)),
-            contentPadding = ButtonDefaults.ButtonWithIconContentPadding
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1255DE), contentColor = Color.White),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            Text("Commute search")
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = null,
-                modifier = Modifier.padding(start = 8.dp).size(18.dp)
+            Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(17.dp))
+            Text(
+                "Commute search",
+                modifier = Modifier.padding(start = 5.dp),
+                style = MaterialTheme.typography.labelMedium
             )
         }
     }
