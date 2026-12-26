@@ -66,6 +66,7 @@ class AuthValidatorTest {
         assertEquals(listOf("FSKTM", "Engineering", "Law", "Science", "Business"), CampusCatalog.FACULTIES)
         assertTrue("KK1" in CampusCatalog.RESIDENTIAL_ZONES)
         assertTrue("KK12" in CampusCatalog.RESIDENTIAL_ZONES)
+        assertTrue("KK13" in CampusCatalog.RESIDENTIAL_ZONES)
         assertTrue("Section 17" in CampusCatalog.RESIDENTIAL_ZONES)
         assertTrue("Bangsar South" in CampusCatalog.RESIDENTIAL_ZONES)
     }

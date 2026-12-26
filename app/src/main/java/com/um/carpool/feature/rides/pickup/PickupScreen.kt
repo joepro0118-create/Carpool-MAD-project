@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -153,6 +154,9 @@ internal fun PickupRoute(
     }
 
     val hasMapKey = BuildConfig.MAPS_API_KEY.isNotBlank()
+    val placingPin = editingPin && canEditPin && hasMapKey
+    val scrollState = rememberScrollState()
+    val contentScroll = if (placingPin) Modifier else Modifier.verticalScroll(scrollState)
     val people = if (canUsePickup) state.people else emptyList()
     val origin = campusPickupAddress(ride?.originFaculty.orEmpty())
     val destination = tripDestinationAddress(ride?.destinationZone.orEmpty())
@@ -172,15 +176,18 @@ internal fun PickupRoute(
 
     Column(Modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
+            modifier = Modifier.weight(1f).then(contentScroll).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             ride?.let {
                 Text("${it.originFaculty} → ${it.destinationZone}", style = MaterialTheme.typography.titleLarge)
                 RideStatusBadge(it)
             }
-            SectionCard(title = if (showsTrip) "Driving route" else "Pickup point") {
-                if (editingPin && canEditPin && hasMapKey) Text("Tap the map to place the pickup pin.")
+            SectionCard(
+                modifier = if (placingPin) Modifier.weight(1f) else Modifier,
+                title = if (showsTrip) "Driving route" else "Pickup point"
+            ) {
+                if (placingPin) Text("Tap the map to place the pickup pin.")
                 if (hasMapKey) {
                     TripMap(
                         originName = ride?.originFaculty.orEmpty(),
@@ -191,7 +198,8 @@ internal fun PickupRoute(
                         preview = preview,
                         people = people,
                         userId = pickup.userId,
-                        onPinSelected = if (editingPin && canEditPin) { point ->
+                        modifier = if (placingPin) Modifier.weight(1f) else Modifier.height(320.dp),
+                        onPinSelected = if (placingPin) { point ->
                             selectedPin = point
                             pinError = null
                         } else null
@@ -236,11 +244,11 @@ internal fun PickupRoute(
                 if (mapsError) Text("Couldn't open Google Maps.", color = MaterialTheme.colorScheme.error)
             }
 
-            if (beforeStart && visibleVehicle != null) {
+            if (beforeStart && !placingPin && visibleVehicle != null) {
                 SectionCard(title = "Driver vehicle") { RideVehicleFields(visibleVehicle) }
             }
 
-            if (!showsTrip) {
+            if (!showsTrip && !placingPin) {
                 SectionCard(title = "Live locations") {
                     when {
                         ride == null -> Text("Ride status is unavailable.")

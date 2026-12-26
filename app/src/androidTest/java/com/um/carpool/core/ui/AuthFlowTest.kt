@@ -126,6 +126,12 @@ class AuthFlowTest {
         override suspend fun getUserProfile(userId: String): Result<UserProfile?> =
             Result.success(restoredProfile?.takeIf { it.uid == userId })
         override suspend fun saveUserProfile(profile: UserProfile): Result<UserProfile> = Result.success(profile)
+        override suspend fun updateProfileDetails(
+            userId: String,
+            fullName: String,
+            faculty: String,
+            residentialZone: String
+        ) = Result.success(Unit)
         override suspend fun saveRiderGender(userId: String, gender: RiderGender): Result<Unit> = Result.success(Unit)
         override suspend fun saveDriverVehicle(userId: String, vehicleInfo: VehicleInfo): Result<UserProfile> =
             Result.success(UserProfile(uid = userId, vehicleInfo = vehicleInfo))

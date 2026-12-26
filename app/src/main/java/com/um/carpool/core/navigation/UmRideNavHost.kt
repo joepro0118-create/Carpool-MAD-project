@@ -94,6 +94,7 @@ fun UmRideNavHost(
                         emailFallback = email,
                         onRegisterOrUpdateVehicle = onVehicle,
                         onLogout = onLogout,
+                        onEditProfile = authViewModel::openProfileEditor,
                         onRiderGenderChanged = authViewModel::updateRiderGender,
                         isSavingRiderGender = authState.isSavingRiderGender,
                         riderGenderError = authState.riderGenderError,

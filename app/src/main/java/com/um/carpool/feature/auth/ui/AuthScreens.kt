@@ -1,5 +1,6 @@
 package com.um.carpool.feature.auth.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -141,6 +142,15 @@ fun AuthFlowHost(
             onSkipForNow = viewModel::skipDriverRegistration
         )
 
+        AuthScreenStep.EDIT_PROFILE -> EditProfileScreen(
+            state = uiState,
+            onFullNameChanged = viewModel::onFullNameChanged,
+            onFacultySelected = viewModel::onFacultySelected,
+            onResidentialZoneSelected = viewModel::onResidentialZoneSelected,
+            onSave = viewModel::saveProfileEdit,
+            onCancel = viewModel::cancelProfileEdit
+        )
+
         AuthScreenStep.AUTHENTICATED -> {
             if (authenticatedContent == null) {
                 AuthenticatedProfileSummaryScreen(
@@ -148,6 +158,7 @@ fun AuthFlowHost(
                     emailFallback = uiState.email,
                     onRegisterOrUpdateVehicle = viewModel::openDriverRegistration,
                     onLogout = viewModel::logout,
+                    onEditProfile = viewModel::openProfileEditor,
                     onRiderGenderChanged = viewModel::updateRiderGender,
                     isSavingRiderGender = uiState.isSavingRiderGender,
                     riderGenderError = uiState.riderGenderError
@@ -508,25 +519,7 @@ fun ProfileSetupScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            OutlinedTextField(
-                value = state.fullName,
-                onValueChange = onFullNameChanged,
-                label = { Text("Full Name") },
-                placeholder = { Text("Ahmad Daniel") },
-                leadingIcon = {
-                    Icon(imageVector = Icons.Default.Person, contentDescription = null)
-                },
-                singleLine = true,
-                isError = state.fullNameError != null,
-                supportingText = state.fullNameError?.let { err ->
-                    { Text(text = err, color = MaterialTheme.colorScheme.error) }
-                },
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Words,
-                    imeAction = ImeAction.Next
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
+            ProfileNameField(state, onFullNameChanged)
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -548,29 +541,7 @@ fun ProfileSetupScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            SelectionDropdownField(
-                label = "Primary Faculty",
-                selectedValue = state.selectedFaculty,
-                options = CampusCatalog.FACULTIES,
-                leadingIcon = {
-                    Icon(imageVector = Icons.Default.School, contentDescription = null)
-                },
-                errorMessage = state.facultyError,
-                onOptionSelected = onFacultySelected
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            SelectionDropdownField(
-                label = "Residential Zone",
-                selectedValue = state.selectedResidentialZone,
-                options = CampusCatalog.RESIDENTIAL_ZONES,
-                leadingIcon = {
-                    Icon(imageVector = Icons.Default.Home, contentDescription = null)
-                },
-                errorMessage = state.residentialZoneError,
-                onOptionSelected = onResidentialZoneSelected
-            )
+            ProfileCampusFields(state, onFacultySelected, onResidentialZoneSelected)
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -804,6 +775,91 @@ fun DriverRegistrationScreen(
 }
 
 @Composable
+private fun EditProfileScreen(
+    state: AuthUiState,
+    onFullNameChanged: (String) -> Unit,
+    onFacultySelected: (String) -> Unit,
+    onResidentialZoneSelected: (String) -> Unit,
+    onSave: () -> Unit,
+    onCancel: () -> Unit
+) {
+    BackHandler(onBack = onCancel)
+    val canEdit = !state.isLoading
+    Scaffold(
+        topBar = { RideTopBar(title = "Edit Profile", onBack = if (canEdit) onCancel else null) }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ProfileNameField(state, onFullNameChanged, enabled = canEdit)
+            ProfileCampusFields(state, onFacultySelected, onResidentialZoneSelected, enabled = canEdit)
+            state.generalError?.let { InlineAlertBanner(message = it, isError = true) }
+            PrimaryButton(onClick = onSave, enabled = canEdit, modifier = Modifier.fillMaxWidth()) {
+                Text(if (canEdit) "Save changes" else "Saving…")
+            }
+            TextButton(onClick = onCancel, enabled = canEdit, modifier = Modifier.fillMaxWidth()) {
+                Text("Cancel")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileNameField(state: AuthUiState, onFullNameChanged: (String) -> Unit, enabled: Boolean = true) {
+    OutlinedTextField(
+        value = state.fullName,
+        onValueChange = onFullNameChanged,
+        enabled = enabled,
+        label = { Text("Full Name") },
+        placeholder = { Text("Ahmad Daniel") },
+        leadingIcon = { Icon(imageVector = Icons.Default.Person, contentDescription = null) },
+        singleLine = true,
+        isError = state.fullNameError != null,
+        supportingText = state.fullNameError?.let { error -> { Text(error) } },
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Words,
+            imeAction = ImeAction.Next
+        ),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun ProfileCampusFields(
+    state: AuthUiState,
+    onFacultySelected: (String) -> Unit,
+    onResidentialZoneSelected: (String) -> Unit,
+    enabled: Boolean = true
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SelectionDropdownField(
+            label = "Primary Faculty",
+            selectedValue = state.selectedFaculty,
+            options = CampusCatalog.FACULTIES,
+            leadingIcon = { Icon(imageVector = Icons.Default.School, contentDescription = null) },
+            errorMessage = state.facultyError,
+            onOptionSelected = onFacultySelected,
+            enabled = enabled
+        )
+        SelectionDropdownField(
+            label = "Residential Zone",
+            selectedValue = state.selectedResidentialZone,
+            options = CampusCatalog.RESIDENTIAL_ZONES,
+            leadingIcon = { Icon(imageVector = Icons.Default.Home, contentDescription = null) },
+            errorMessage = state.residentialZoneError,
+            onOptionSelected = onResidentialZoneSelected,
+            enabled = enabled
+        )
+    }
+}
+
+@Composable
 fun AuthenticatedProfileSummaryScreen(
     profile: UserProfile?,
     emailFallback: String,
@@ -813,7 +869,8 @@ fun AuthenticatedProfileSummaryScreen(
     onOpenTripTools: (() -> Unit)? = null,
     onRiderGenderChanged: ((RiderGender) -> Unit)? = null,
     isSavingRiderGender: Boolean = false,
-    riderGenderError: String? = null
+    riderGenderError: String? = null,
+    onEditProfile: (() -> Unit)? = null
 ) {
     var choosingGender by rememberSaveable { mutableStateOf(false) }
     Scaffold(
@@ -856,6 +913,11 @@ fun AuthenticatedProfileSummaryScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+                if (profile != null && onEditProfile != null) {
+                    OutlinedButton(onClick = onEditProfile, modifier = Modifier.fillMaxWidth()) {
+                        Text("Edit Profile")
                     }
                 }
             }
@@ -975,7 +1037,8 @@ private fun SelectionDropdownField(
     options: List<String>,
     leadingIcon: @Composable () -> Unit,
     errorMessage: String?,
-    onOptionSelected: (String) -> Unit
+    onOptionSelected: (String) -> Unit,
+    enabled: Boolean = true
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -986,6 +1049,7 @@ private fun SelectionDropdownField(
         OutlinedTextField(
             value = selectedValue,
             onValueChange = {},
+            enabled = enabled,
             readOnly = true,
             label = { Text(label) },
             leadingIcon = leadingIcon,
@@ -997,7 +1061,7 @@ private fun SelectionDropdownField(
                 { Text(text = err, color = MaterialTheme.colorScheme.error) }
             },
             modifier = Modifier
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = enabled)
                 .fillMaxWidth()
         )
         ExposedDropdownMenu(

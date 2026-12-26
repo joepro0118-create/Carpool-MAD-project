@@ -11,6 +11,12 @@ interface AuthRepository {
     suspend fun register(email: String, password: String): Result<String>
     suspend fun getUserProfile(userId: String): Result<UserProfile?>
     suspend fun saveUserProfile(profile: UserProfile): Result<UserProfile>
+    suspend fun updateProfileDetails(
+        userId: String,
+        fullName: String,
+        faculty: String,
+        residentialZone: String
+    ): Result<Unit>
     suspend fun saveRiderGender(userId: String, gender: RiderGender): Result<Unit>
     suspend fun saveDriverVehicle(userId: String, vehicleInfo: VehicleInfo): Result<UserProfile>
     fun logout()

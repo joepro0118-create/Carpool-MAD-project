@@ -22,6 +22,7 @@ object CampusCatalog {
         "KK10",
         "KK11",
         "KK12",
+        "KK13",
         "Section 17",
         "Bangsar South"
     )

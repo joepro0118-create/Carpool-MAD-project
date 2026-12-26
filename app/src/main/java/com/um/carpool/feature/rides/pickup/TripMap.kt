@@ -1,10 +1,10 @@
 package com.um.carpool.feature.rides.pickup
 
 import android.content.Context
+import android.graphics.Point
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +23,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -42,6 +45,7 @@ import com.um.carpool.core.model.PickupPoint
 import com.um.carpool.feature.cost_safety.data.GoogleRideRoutes
 import com.um.carpool.feature.cost_safety.domain.MapPoint
 import com.um.carpool.feature.cost_safety.domain.RideRoute
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -112,6 +116,7 @@ internal fun TripMap(
     preview: TripRoutePreview,
     people: List<PickupPerson>,
     userId: String,
+    modifier: Modifier = Modifier,
     onPinSelected: ((PickupPoint) -> Unit)?
 ) {
     val center = pin ?: preview.origin ?: PickupPoint(3.1202, 101.6543)
@@ -140,7 +145,24 @@ internal fun TripMap(
         }
     }
 
-    Box(Modifier.fillMaxWidth().height(320.dp).clip(MaterialTheme.shapes.medium)) {
+    val wheelZoom = if (loaded && onPinSelected != null) {
+        Modifier.pointerInput(camera) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    if (event.type != PointerEventType.Scroll) continue
+                    val pointer = event.changes.firstOrNull { !it.isConsumed } ?: continue
+                    val zoomBy = -pointer.scrollDelta.y.coerceIn(-4f, 4f) * 0.35f
+                    if (zoomBy == 0f) continue
+                    val focusPoint = Point(pointer.position.x.roundToInt(), pointer.position.y.roundToInt())
+                    camera.move(CameraUpdateFactory.zoomBy(zoomBy, focusPoint))
+                    pointer.consume()
+                }
+            }
+        }
+    } else Modifier
+
+    Box(modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).then(wheelZoom)) {
         GoogleMap(
             modifier = Modifier.fillMaxSize().testTag("trip_google_map"),
             cameraPositionState = camera,

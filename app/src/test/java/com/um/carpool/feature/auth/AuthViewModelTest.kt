@@ -83,10 +83,52 @@ class AuthViewModelTest {
         assertEquals("VAB 4321", viewModel.uiState.value.userProfile?.vehicleInfo?.licensePlate)
     }
 
-    private class FakeAuthRepository : AuthRepository {
-        private var currentUid: String? = null
-        private var currentEmail: String? = null
-        private val profiles = mutableMapOf<String, UserProfile>()
+    @Test
+    fun `profile edit saves only the editable details`() = runTest {
+        val driver = UserProfile(
+            uid = "uid-123",
+            fullName = "Joe Tan",
+            siswaEmail = "u2105541@siswa.um.edu.my",
+            matricId = "U2105541",
+            faculty = "FSKTM",
+            residentialZone = "KK1",
+            role = UserProfile.ROLE_DRIVER,
+            totalCo2SavedKg = 1.5,
+            vehicleInfo = VehicleInfo(model = "Perodua Myvi", licensePlate = "VAB 4321"),
+            riderGender = RiderGender.MALE
+        )
+        val fakeRepo = FakeAuthRepository(driver)
+        val viewModel = AuthViewModel(fakeRepo)
+
+        viewModel.openProfileEditor()
+        assertEquals(AuthScreenStep.EDIT_PROFILE, viewModel.uiState.value.currentStep)
+        viewModel.onFullNameChanged(" ")
+        viewModel.saveProfileEdit()
+        assertNotNull(viewModel.uiState.value.fullNameError)
+        assertEquals(driver, fakeRepo.getUserProfile(driver.uid).getOrThrow())
+        viewModel.cancelProfileEdit()
+
+        viewModel.openProfileEditor()
+        assertEquals(driver.fullName, viewModel.uiState.value.fullName)
+        assertEquals(driver.faculty, viewModel.uiState.value.selectedFaculty)
+        assertEquals(driver.residentialZone, viewModel.uiState.value.selectedResidentialZone)
+        viewModel.onFullNameChanged("  Joseph Tan  ")
+        viewModel.onFacultySelected("Science")
+        viewModel.onResidentialZoneSelected("KK7")
+        viewModel.saveProfileEdit()
+
+        val expected = driver.copy(fullName = "Joseph Tan", faculty = "Science", residentialZone = "KK7")
+        assertEquals(AuthScreenStep.AUTHENTICATED, viewModel.uiState.value.currentStep)
+        assertEquals(expected, viewModel.uiState.value.userProfile)
+        assertEquals(expected, fakeRepo.getUserProfile(driver.uid).getOrThrow())
+    }
+
+    private class FakeAuthRepository(initialProfile: UserProfile? = null) : AuthRepository {
+        private var currentUid = initialProfile?.uid
+        private var currentEmail = initialProfile?.siswaEmail
+        private val profiles = mutableMapOf<String, UserProfile>().apply {
+            initialProfile?.let { put(it.uid, it) }
+        }
 
         override fun getCurrentUserId(): String? = currentUid
         override fun getCurrentUserEmail(): String? = currentEmail
@@ -109,6 +151,20 @@ class AuthViewModelTest {
         override suspend fun saveUserProfile(profile: UserProfile): Result<UserProfile> {
             profiles[profile.uid] = profile
             return Result.success(profile)
+        }
+
+        override suspend fun updateProfileDetails(
+            userId: String,
+            fullName: String,
+            faculty: String,
+            residentialZone: String
+        ): Result<Unit> {
+            profiles[userId] = profiles.getValue(userId).copy(
+                fullName = fullName,
+                faculty = faculty,
+                residentialZone = residentialZone
+            )
+            return Result.success(Unit)
         }
 
         override suspend fun saveRiderGender(userId: String, gender: RiderGender): Result<Unit> {

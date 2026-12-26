@@ -19,6 +19,7 @@ enum class AuthScreenStep {
     REGISTER,
     PROFILE_SETUP,
     DRIVER_REGISTRATION,
+    EDIT_PROFILE,
     AUTHENTICATED
 }
 
@@ -36,7 +37,7 @@ data class AuthUiState(
     val confirmPassword: String = "",
     val confirmPasswordError: String? = null,
 
-    // Profile setup form
+    // Profile form
     val authenticatedUid: String = "",
     val fullName: String = "",
     val fullNameError: String? = null,
@@ -308,26 +309,7 @@ class AuthViewModel(
 
     fun submitProfileSetup(wantToRegisterVehicle: Boolean) {
         val snapshot = _uiState.value
-        val nameErr = AuthValidator.validateFullName(snapshot.fullName).errorMessageOrNull
-        val facultyErr = AuthValidator.validateFaculty(
-            snapshot.selectedFaculty,
-            CampusCatalog.FACULTIES
-        ).errorMessageOrNull
-        val zoneErr = AuthValidator.validateResidentialZone(
-            snapshot.selectedResidentialZone,
-            CampusCatalog.RESIDENTIAL_ZONES
-        ).errorMessageOrNull
-
-        if (nameErr != null || facultyErr != null || zoneErr != null) {
-            _uiState.update {
-                it.copy(
-                    fullNameError = nameErr,
-                    facultyError = facultyErr,
-                    residentialZoneError = zoneErr
-                )
-            }
-            return
-        }
+        if (!validateProfileDetails(snapshot)) return
 
         val uid = snapshot.authenticatedUid.ifBlank {
             authRepository.getCurrentUserId().orEmpty()
@@ -370,6 +352,88 @@ class AuthViewModel(
                     }
                 }
         }
+    }
+
+    fun openProfileEditor() {
+        val snapshot = _uiState.value
+        val profile = snapshot.userProfile ?: return
+        if (snapshot.currentStep != AuthScreenStep.AUTHENTICATED) return
+
+        _uiState.update {
+            it.copy(
+                currentStep = AuthScreenStep.EDIT_PROFILE,
+                fullName = profile.fullName,
+                selectedFaculty = profile.faculty,
+                selectedResidentialZone = profile.residentialZone,
+                fullNameError = null,
+                facultyError = null,
+                residentialZoneError = null,
+                generalError = null
+            )
+        }
+    }
+
+    fun cancelProfileEdit() {
+        val snapshot = _uiState.value
+        if (snapshot.currentStep != AuthScreenStep.EDIT_PROFILE || snapshot.isLoading) return
+
+        _uiState.update { it.copy(currentStep = AuthScreenStep.AUTHENTICATED, generalError = null) }
+    }
+
+    fun saveProfileEdit() {
+        val snapshot = _uiState.value
+        val profile = snapshot.userProfile ?: return
+        if (snapshot.currentStep != AuthScreenStep.EDIT_PROFILE || snapshot.isLoading) return
+        if (!validateProfileDetails(snapshot, profile)) return
+
+        val fullName = snapshot.fullName.trim()
+        val faculty = snapshot.selectedFaculty
+        val residentialZone = snapshot.selectedResidentialZone
+        _uiState.update { it.copy(isLoading = true, generalError = null) }
+        viewModelScope.launch {
+            val result = authRepository.updateProfileDetails(profile.uid, fullName, faculty, residentialZone)
+            _uiState.update { current ->
+                val currentProfile = current.userProfile
+                when {
+                    current.currentStep != AuthScreenStep.EDIT_PROFILE || currentProfile?.uid != profile.uid -> current
+                    result.isFailure -> current.copy(
+                        isLoading = false,
+                        generalError = "Couldn't save your profile. Try again."
+                    )
+                    else -> current.copy(
+                        currentStep = AuthScreenStep.AUTHENTICATED,
+                        isLoading = false,
+                        fullName = fullName,
+                        userProfile = currentProfile.copy(
+                            fullName = fullName,
+                            faculty = faculty,
+                            residentialZone = residentialZone
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private fun validateProfileDetails(state: AuthUiState, existing: UserProfile? = null): Boolean {
+        val nameError = if (state.fullName == existing?.fullName) null else {
+            AuthValidator.validateFullName(state.fullName).errorMessageOrNull
+        }
+        val facultyError = if (state.selectedFaculty == existing?.faculty) null else {
+            AuthValidator.validateFaculty(state.selectedFaculty, CampusCatalog.FACULTIES).errorMessageOrNull
+        }
+        val zoneError = if (state.selectedResidentialZone == existing?.residentialZone) null else {
+            AuthValidator.validateResidentialZone(
+                state.selectedResidentialZone,
+                CampusCatalog.RESIDENTIAL_ZONES
+            ).errorMessageOrNull
+        }
+        if (nameError == null && facultyError == null && zoneError == null) return true
+
+        _uiState.update {
+            it.copy(fullNameError = nameError, facultyError = facultyError, residentialZoneError = zoneError)
+        }
+        return false
     }
 
     fun openDriverRegistration() {

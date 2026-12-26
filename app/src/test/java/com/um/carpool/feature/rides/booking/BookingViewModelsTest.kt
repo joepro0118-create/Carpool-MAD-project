@@ -69,6 +69,12 @@ class BookingViewModelsTest {
         override suspend fun register(email: String, password: String) = Result.success(uid.orEmpty())
         override suspend fun getUserProfile(userId: String) = Result.success(profile)
         override suspend fun saveUserProfile(profile: UserProfile) = Result.success(profile)
+        override suspend fun updateProfileDetails(
+            userId: String,
+            fullName: String,
+            faculty: String,
+            residentialZone: String
+        ) = Result.success(Unit)
         override suspend fun saveRiderGender(userId: String, gender: RiderGender) = Result.success(Unit)
         override suspend fun saveDriverVehicle(userId: String, vehicleInfo: VehicleInfo) =
             Result.success(checkNotNull(profile))

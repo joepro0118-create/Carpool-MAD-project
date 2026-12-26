@@ -132,6 +132,25 @@ class AuthRepositoryImpl(
         profile
     }
 
+    override suspend fun updateProfileDetails(
+        userId: String,
+        fullName: String,
+        faculty: String,
+        residentialZone: String
+    ): Result<Unit> = runCatching {
+        requireFirestore().collection(USERS_COLLECTION).document(userId)
+            .update(
+                mapOf(
+                    "name" to fullName,
+                    "fullName" to fullName,
+                    "faculty" to faculty,
+                    "residentialZone" to residentialZone
+                )
+            )
+            .await()
+        Unit
+    }
+
     override suspend fun saveRiderGender(userId: String, gender: RiderGender): Result<Unit> = runCatching {
         requireFirestore().collection(USERS_COLLECTION).document(userId)
             .update("riderGender", gender.name).await()
