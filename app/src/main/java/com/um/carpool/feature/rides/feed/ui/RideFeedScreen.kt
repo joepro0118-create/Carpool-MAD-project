@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.FilterAltOff
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
@@ -58,6 +59,7 @@ import com.um.carpool.core.presentation.LoadingStateView
 import com.um.carpool.core.ui.CampusBanner
 import com.um.carpool.core.ui.ChoiceChip
 import com.um.carpool.core.ui.UmRideTheme
+import com.um.carpool.feature.auth.domain.model.CampusCatalog
 import com.um.carpool.feature.rides.feed.domain.RideFilter
 import org.koin.androidx.compose.koinViewModel
 
@@ -79,6 +81,7 @@ fun RideFeedRoute(
         onPickupFacultySelected = viewModel::onPickupFacultySelected,
         onTimeSlotSelected = viewModel::onTimeSlotSelected,
         onDestinationSelected = viewModel::onDestinationSelected,
+        onGenderPreferenceSelected = viewModel::onGenderPreferenceSelected,
         onClearFilters = viewModel::clearFilters,
         onRetry = viewModel::retry,
         onRideClick = onRideClick,
@@ -99,6 +102,7 @@ fun RideFeedScreen(
     onRetry: () -> Unit,
     onRideClick: (Ride) -> Unit,
     modifier: Modifier = Modifier,
+    onGenderPreferenceSelected: (String?) -> Unit = {},
     onCommuteSearch: (() -> Unit)? = null,
     onRideDrawn: (() -> Unit)? = null
 ) {
@@ -145,6 +149,7 @@ fun RideFeedScreen(
                     onPickupFacultySelected = onPickupFacultySelected,
                     onTimeSlotSelected = onTimeSlotSelected,
                     onDestinationSelected = onDestinationSelected,
+                    onGenderPreferenceSelected = onGenderPreferenceSelected,
                     onClearFilters = onClearFilters
                 )
             }
@@ -206,6 +211,7 @@ private fun RideFilterBar(
     onPickupFacultySelected: (String?) -> Unit,
     onTimeSlotSelected: (TimeSlot?) -> Unit,
     onDestinationSelected: (String?) -> Unit,
+    onGenderPreferenceSelected: (String?) -> Unit,
     onClearFilters: () -> Unit
 ) {
     FlowRow(
@@ -237,6 +243,14 @@ private fun RideFilterBar(
             options = RideCatalog.DESTINATION_CORRIDORS,
             optionLabel = { it },
             onSelected = onDestinationSelected
+        )
+        FilterDropdown(
+            icon = Icons.Default.People,
+            anyLabel = "Gender",
+            selected = filter.genderPreference,
+            options = CampusCatalog.GENDER_PREFERENCES,
+            optionLabel = { it },
+            onSelected = onGenderPreferenceSelected
         )
         if (filter.isActive) {
             TextButton(onClick = onClearFilters) { Text("Clear") }

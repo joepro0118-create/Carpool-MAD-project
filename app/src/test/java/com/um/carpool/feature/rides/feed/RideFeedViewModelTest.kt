@@ -45,8 +45,8 @@ class RideFeedViewModelTest {
         }
     }
 
-    private val fskRide = Ride(id = "a", originFaculty = "FSKTM", destinationZone = "KK12", availableSeats = 1, totalSeats = 3)
-    private val lawRide = Ride(id = "b", originFaculty = "Law", destinationZone = "KK1", availableSeats = 2, totalSeats = 3)
+    private val fskRide = Ride(id = "a", originFaculty = "FSKTM", destinationZone = "KK12", availableSeats = 1, totalSeats = 3, genderPreference = "Female Only")
+    private val lawRide = Ride(id = "b", originFaculty = "Law", destinationZone = "KK1", availableSeats = 2, totalSeats = 3, genderPreference = "No Preference")
 
     /** stateIn uses WhileSubscribed, so a collector is needed to start the upstream. */
     private fun TestScope.startCollecting(viewModel: RideFeedViewModel) {
@@ -75,6 +75,19 @@ class RideFeedViewModelTest {
         viewModel.onPickupFacultySelected("Law")
 
         assertEquals(Resource.Success(listOf(lawRide)), viewModel.rides.value)
+        assertEquals(1, repo.subscriptions)
+    }
+
+    @Test
+    fun `selecting a gender preference filters the loaded list without reloading`() = runTest {
+        val repo = FakeRideFeedRepository()
+        val viewModel = RideFeedViewModel(repo)
+        startCollecting(viewModel)
+        repo.state.value = Resource.Success(listOf(fskRide, lawRide))
+
+        viewModel.onGenderPreferenceSelected("Female Only")
+
+        assertEquals(Resource.Success(listOf(fskRide)), viewModel.rides.value)
         assertEquals(1, repo.subscriptions)
     }
 

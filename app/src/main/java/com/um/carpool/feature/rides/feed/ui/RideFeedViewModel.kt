@@ -54,6 +54,10 @@ class RideFeedViewModel(
         _filter.update { it.copy(destinationCorridor = destination) }
     }
 
+    fun onGenderPreferenceSelected(genderPreference: String?) {
+        _filter.update { it.copy(genderPreference = genderPreference) }
+    }
+
     fun clearFilters() {
         _filter.value = RideFilter()
     }

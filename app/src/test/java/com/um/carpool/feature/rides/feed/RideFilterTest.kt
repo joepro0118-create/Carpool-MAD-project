@@ -25,14 +25,16 @@ class RideFilterTest {
         faculty: String = "FSKTM",
         destination: String = "Section 17",
         hour: Int = 17,
-        minute: Int = 0
+        minute: Int = 0,
+        genderPreference: String = "No Preference"
     ) = Ride(
         id = id,
         originFaculty = faculty,
         destinationZone = destination,
         departureEpochMillis = departingAt(hour, minute),
         availableSeats = 2,
-        totalSeats = 3
+        totalSeats = 3,
+        genderPreference = genderPreference
     )
 
     @Test
@@ -72,16 +74,45 @@ class RideFilterTest {
     }
 
     @Test
+    fun `gender preference filter keeps only matching rides`() {
+        val rides = listOf(
+            ride(id = "a", genderPreference = "Female Only"),
+            ride(id = "b", genderPreference = "No Preference")
+        )
+        val result = rides.applyFilter(RideFilter(genderPreference = "Female Only"))
+        assertEquals(listOf("a"), result.map { it.id })
+    }
+
+    @Test
     fun `all filters combine with AND`() {
-        val filter = RideFilter(pickupFaculty = "FSKTM", timeSlot = fivePm, destinationCorridor = "KK12")
-        assertTrue(ride(faculty = "FSKTM", destination = "KK12", hour = 17, minute = 10).matches(filter))
-        assertFalse(ride(faculty = "Law", destination = "KK12", hour = 17, minute = 10).matches(filter))
-        assertFalse(ride(faculty = "FSKTM", destination = "KK1", hour = 17, minute = 10).matches(filter))
+        val filter = RideFilter(
+            pickupFaculty = "FSKTM",
+            timeSlot = fivePm,
+            destinationCorridor = "KK12",
+            genderPreference = "Female Only"
+        )
+        assertTrue(
+            ride(faculty = "FSKTM", destination = "KK12", hour = 17, minute = 10, genderPreference = "Female Only")
+                .matches(filter)
+        )
+        assertFalse(
+            ride(faculty = "Law", destination = "KK12", hour = 17, minute = 10, genderPreference = "Female Only")
+                .matches(filter)
+        )
+        assertFalse(
+            ride(faculty = "FSKTM", destination = "KK1", hour = 17, minute = 10, genderPreference = "Female Only")
+                .matches(filter)
+        )
+        assertFalse(
+            ride(faculty = "FSKTM", destination = "KK12", hour = 17, minute = 10, genderPreference = "No Preference")
+                .matches(filter)
+        )
     }
 
     @Test
     fun `isActive is false only when nothing is selected`() {
         assertFalse(RideFilter().isActive)
         assertTrue(RideFilter(destinationCorridor = "KK1").isActive)
+        assertTrue(RideFilter(genderPreference = "Female Only").isActive)
     }
 }

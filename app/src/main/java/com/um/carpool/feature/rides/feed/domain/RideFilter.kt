@@ -11,10 +11,14 @@ import kotlin.math.abs
 data class RideFilter(
     val pickupFaculty: String? = null,
     val timeSlot: TimeSlot? = null,
-    val destinationCorridor: String? = null
+    val destinationCorridor: String? = null,
+    val genderPreference: String? = null
 ) {
     val isActive: Boolean
-        get() = pickupFaculty != null || timeSlot != null || destinationCorridor != null
+        get() = pickupFaculty != null ||
+            timeSlot != null ||
+            destinationCorridor != null ||
+            genderPreference != null
 }
 
 /** Campus time is fixed so slot matching is correct even on a phone set to another zone. */
@@ -24,6 +28,7 @@ fun Ride.matches(filter: RideFilter, zone: ZoneId = CAMPUS_ZONE): Boolean {
     if (filter.pickupFaculty != null && originFaculty != filter.pickupFaculty) return false
     if (filter.destinationCorridor != null && destinationZone != filter.destinationCorridor) return false
     if (filter.timeSlot != null && !departsWithin(filter.timeSlot, zone)) return false
+    if (filter.genderPreference != null && !genderPreference.equals(filter.genderPreference, ignoreCase = true)) return false
     return true
 }
 
