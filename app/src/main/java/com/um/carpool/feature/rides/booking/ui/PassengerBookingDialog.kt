@@ -118,7 +118,7 @@ private fun RideSummary(ride: Ride) {
         SummaryRow("Route", "${ride.originFaculty} to ${ride.destinationZone}")
         SummaryRow("Departs", formatDeparture(ride.departureEpochMillis))
         SummaryRow("Seats left", "${ride.availableSeats} of ${ride.totalSeats}")
-        if (ride.baseFuelCostRm > 0.0) {
+        if (ride.hasFareEstimate) {
             SummaryRow("Est. share", formatRinggit(ride.estimatedSplitCostRm))
         }
     }

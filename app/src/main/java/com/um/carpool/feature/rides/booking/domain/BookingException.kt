@@ -11,4 +11,6 @@ sealed class BookingException(message: String) : Exception(message) {
     class RideNotFound : BookingException("This ride no longer exists.")
     class RideNotOpen : BookingException("This ride has already departed or been closed.")
     class NotSignedIn : BookingException("Please sign in again to book a seat.")
+    class RiderNotEligible : BookingException("Your rider gender in Profile must match this ride’s Who can join setting.")
+    class ReservationDenied : BookingException("This ride could not be booked. Check your verification and the ride’s eligibility.")
 }

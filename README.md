@@ -122,7 +122,15 @@ Run the cost, trip message, and polyline unit tests with `./gradlew testDebugUni
 
 The Firestore rules let verified Siswa accounts post rides and reserve seats. If you just followed the verification link, sign out and sign back in to refresh your session. Each reservation must create the rider's booking and decrement the ride's seat count in the same transaction.
 
-The trusted trip completion service should mark `rides/{rideId}.status` as `COMPLETED` and create `completedRideEvents/{rideId}` in the same server transaction. The private event takes `distanceKm` and `passengerIds` for confirmed passengers, excluding the driver. The carbon function credits each trip once, splits the estimate among occupants, and updates their personal totals and faculty totals together. Participant identities stay in the private event.
+Drivers open a ride from **My Rides** and tap **Start ride** to close booking. **Complete ride** asks for the road distance. Both roles can see the live status in My Rides and open the completed ride afterward.
+
+Before the driver starts a ride, passengers can tap **Cancel booking** to release their seat, and drivers can tap **Cancel ride** to withdraw the offer. Booked passengers can still open a driver-cancelled ride in **My Rides** and see its status.
+
+In **My Rides**, open a ride and tap **Pickup map**. The driver places the fixed pickup pin by tapping the map or choosing **Use my current location**. Sharing is opt-in and runs while the card is in the foreground. The driver sees sharing passengers, while a booked passenger sees their own position and the driver's. The driver can check in each passenger from this card. Check-in, starting the ride, and cancellation revoke the corresponding access. A location becomes unavailable after 25 seconds without an update. The private `pickupLocations` collection is callable-only. A Firestore TTL policy on its `expiresAt` field can also remove expired records left when a device goes offline.
+
+Starting the ride opens **Trip map** for the driver and for passengers viewing that ride. Ongoing rides also open the map from **My Rides**. It displays the pickup, destination and driving route when Google Routes is configured. **Open route in Google Maps** is available when the in-app route cannot load. The driver can complete the ride from the map.
+
+The driver checks in passengers on the **Pickup map** before starting the ride. The `updateRideLifecycle` callable uses those check-ins to split the final fare and record the participants for Impact in one transaction. Passengers who miss check-in have no fare to settle. The carbon function credits a shared trip once and updates personal and faculty totals together. Trips without a checked-in passenger earn zero credit.
 
 Use `./gradlew testDebugUnitTest` and `./gradlew connectedDebugAndroidTest` for Android checks, and `npm --prefix functions ci` followed by `npm --prefix functions test` for the backend. To include the Firestore rules and carbon transaction checks, start the Firestore emulator and set `FIRESTORE_EMULATOR_HOST` to its loopback address before running the backend tests.
 

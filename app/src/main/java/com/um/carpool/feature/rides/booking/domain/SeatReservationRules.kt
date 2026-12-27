@@ -29,7 +29,7 @@ object SeatReservationRules {
         if (ride.driverId == passengerId) throw BookingException.OwnRide()
         if (alreadyBooked) throw BookingException.AlreadyBooked()
 
-        val stillBookable = ride.status == RideStatus.OPEN || ride.status == RideStatus.FULL
+        val stillBookable = ride.status.isBeforeStart
         if (!stillBookable || ride.departureEpochMillis < nowMillis) throw BookingException.RideNotOpen()
 
         if (ride.status == RideStatus.FULL || ride.availableSeats <= 0) throw BookingException.RideFull()

@@ -6,6 +6,7 @@ import com.um.carpool.core.common.Resource
 import com.um.carpool.feature.auth.domain.model.CampusCatalog
 import com.um.carpool.feature.auth.domain.model.UserProfile
 import com.um.carpool.feature.auth.domain.repository.AuthRepository
+import com.um.carpool.feature.cost_safety.domain.CostCalculator
 import com.um.carpool.feature.rides.booking.domain.BookingRepository
 import com.um.carpool.feature.rides.booking.domain.PostRideValidator
 import com.um.carpool.feature.rides.booking.domain.RideDraft
@@ -17,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -34,13 +37,24 @@ data class PostRideUiState(
     val isSubmitting: Boolean = false,
     val submitError: String? = null,
     /** Set once the ride is saved; the screen navigates away and then clears it. */
-    val postedRideId: String? = null
+    val postedRideId: String? = null,
+    val distance: String = "",
+    val tolls: String = ""
 ) {
     val maxSeats: Int
         get() = profile.dataOrNull()?.vehicleInfo?.seatCapacity ?: 0
 
     val hasVehicle: Boolean
         get() = profile.dataOrNull()?.vehicleInfo != null
+
+    val distanceKm: BigDecimal?
+        get() = CostCalculator.parseAmount(distance)?.takeIf { it.signum() > 0 }
+
+    val tollsRm: BigDecimal?
+        get() = if (tolls.isBlank()) BigDecimal.ZERO else {
+            CostCalculator.parseAmount(tolls)?.setScale(2, RoundingMode.HALF_UP)
+                ?.takeIf { it <= BigDecimal("9999999.99") }
+        }
 
     val departureEpochMillis: Long?
         get() {
@@ -119,11 +133,21 @@ class PostRideViewModel(
         _uiState.update { it.copy(genderPreference = preference) }
     }
 
+    fun onDistanceChanged(distance: String) {
+        _uiState.update { it.copy(distance = distance, errors = it.errors.copy(distance = null)) }
+    }
+
+    fun onTollsChanged(tolls: String) {
+        _uiState.update { it.copy(tolls = tolls, errors = it.errors.copy(tolls = null)) }
+    }
+
     fun submit() {
         val state = _uiState.value
         val profile = state.profile.dataOrNull() ?: return
         if (state.isSubmitting) return
 
+        val distance = state.distanceKm
+        val tolls = state.tollsRm
         val errors = PostRideValidator.validate(
             pickupFaculty = state.pickupFaculty,
             destination = state.destination,
@@ -131,6 +155,9 @@ class PostRideViewModel(
             seats = state.seats,
             maxSeats = state.maxSeats,
             nowMillis = nowMillis()
+        ).copy(
+            distance = if (distance == null) "Enter a valid road distance above zero." else null,
+            tolls = if (tolls == null) "Enter a valid toll amount." else null
         )
         if (errors.hasErrors) {
             _uiState.update { it.copy(errors = errors) }
@@ -145,7 +172,9 @@ class PostRideViewModel(
             destinationZone = state.destination,
             departureEpochMillis = checkNotNull(state.departureEpochMillis),
             totalSeats = state.seats,
-            genderPreference = state.genderPreference
+            genderPreference = state.genderPreference,
+            estimatedDistanceKm = checkNotNull(distance),
+            tollsRm = checkNotNull(tolls)
         )
 
         _uiState.update { it.copy(isSubmitting = true, submitError = null) }

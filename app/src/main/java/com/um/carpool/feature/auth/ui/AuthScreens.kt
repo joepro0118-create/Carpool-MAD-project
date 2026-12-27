@@ -1,5 +1,6 @@
 package com.um.carpool.feature.auth.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,13 +12,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CheckCircle
@@ -31,19 +32,17 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Pin
 import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +52,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +62,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -69,12 +70,21 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.um.carpool.core.ui.CampusBanner
+import com.um.carpool.core.ui.MemberAvatar
+import com.um.carpool.core.ui.ChoiceChip
+import com.um.carpool.core.ui.FacultyBadge
+import com.um.carpool.core.ui.BrandCard
 import com.um.carpool.core.ui.PrimaryButton
+import com.um.carpool.core.ui.RideTopBar
+import com.um.carpool.core.ui.SectionCard
 import com.um.carpool.core.ui.UmRideTheme
 import com.um.carpool.feature.auth.domain.model.CampusCatalog
+import com.um.carpool.feature.auth.domain.model.RiderGender
 import com.um.carpool.feature.auth.domain.model.UserProfile
 import com.um.carpool.feature.auth.domain.model.VehicleInfo
 import org.koin.androidx.compose.koinViewModel
@@ -133,13 +143,26 @@ fun AuthFlowHost(
             onSkipForNow = viewModel::skipDriverRegistration
         )
 
+        AuthScreenStep.EDIT_PROFILE -> EditProfileScreen(
+            state = uiState,
+            onFullNameChanged = viewModel::onFullNameChanged,
+            onFacultySelected = viewModel::onFacultySelected,
+            onResidentialZoneSelected = viewModel::onResidentialZoneSelected,
+            onSave = viewModel::saveProfileEdit,
+            onCancel = viewModel::cancelProfileEdit
+        )
+
         AuthScreenStep.AUTHENTICATED -> {
             if (authenticatedContent == null) {
                 AuthenticatedProfileSummaryScreen(
                     profile = uiState.userProfile,
                     emailFallback = uiState.email,
                     onRegisterOrUpdateVehicle = viewModel::openDriverRegistration,
-                    onLogout = viewModel::logout
+                    onLogout = viewModel::logout,
+                    onEditProfile = viewModel::openProfileEditor,
+                    onRiderGenderChanged = viewModel::updateRiderGender,
+                    isSavingRiderGender = uiState.isSavingRiderGender,
+                    riderGenderError = uiState.riderGenderError
                 )
             } else {
                 authenticatedContent(
@@ -150,7 +173,6 @@ fun AuthFlowHost(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(
     state: AuthUiState,
@@ -162,48 +184,24 @@ fun LoginScreen(
 ) {
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text("UM-Ride Sign In", fontWeight = FontWeight.SemiBold) }
-            )
-        },
+    Column(
         modifier = modifier
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 24.dp)
-                .verticalScroll(rememberScrollState())
-                .imePadding(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                imageVector = Icons.Default.DirectionsCar,
-                contentDescription = "UM-Ride Logo",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(56.dp)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
+            .fillMaxSize()
+            .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        CampusBanner(title = "UM-Ride") {
             Text(
-                text = "Verified Campus Carpooling",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
+                text = "Carpooling for Universiti Malaya",
+                style = MaterialTheme.typography.titleMedium,
+                color = Color(0xFF234673)
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Sign in exclusively with your Universiti Malaya Siswa account.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
+        }
+        SectionCard(title = "Sign in") {
             state.generalError?.let { errorMsg ->
                 InlineAlertBanner(message = errorMsg, isError = true)
-                Spacer(modifier = Modifier.height(16.dp))
             }
 
             OutlinedTextField(
@@ -236,8 +234,6 @@ fun LoginScreen(
                     .fillMaxWidth()
                     .testTag("login_email_input")
             )
-
-            Spacer(modifier = Modifier.height(8.dp))
 
             OutlinedTextField(
                 value = state.password,
@@ -273,8 +269,6 @@ fun LoginScreen(
                     .testTag("login_password_input")
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
-
             PrimaryButton(
                 onClick = onLoginClicked,
                 enabled = !state.isLoading,
@@ -292,20 +286,17 @@ fun LoginScreen(
                     Text("Sign In")
                 }
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            TextButton(
-                onClick = onNavigateToRegister,
-                enabled = !state.isLoading
-            ) {
-                Text("New to UM-Ride? Register with @siswa.um.edu.my")
-            }
+        }
+        TextButton(
+            onClick = onNavigateToRegister,
+            enabled = !state.isLoading,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        ) {
+            Text("New to UM-Ride? Create an account")
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RegisterScreen(
     state: AuthUiState,
@@ -320,54 +311,30 @@ fun RegisterScreen(
 
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text("Create UM-Ride Account", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateToLogin) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to sign in"
-                        )
-                    }
-                }
+            RideTopBar(
+                title = "Create UM-Ride account",
+                onBack = onNavigateToLogin,
+                backLabel = "Back to sign in"
             )
         },
         modifier = modifier
     ) { innerPadding ->
-        Column(
+        SectionCard(
             modifier = Modifier
-                .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 24.dp)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
-                .imePadding(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            title = "Student email verification"
         ) {
-            Icon(
-                imageVector = Icons.Default.VerifiedUser,
-                contentDescription = "Verified Registration",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(48.dp)
-            )
-            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Campus Trust Verification",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Only verified @siswa.um.edu.my email addresses can register.",
+                text = "Check your Siswa inbox for the verification link after registering.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
-
             state.generalError?.let { errorMsg ->
                 InlineAlertBanner(message = errorMsg, isError = true)
-                Spacer(modifier = Modifier.height(16.dp))
             }
 
             OutlinedTextField(
@@ -389,7 +356,7 @@ fun RegisterScreen(
                             modifier = Modifier.testTag("register_email_error")
                         )
                     } else {
-                        Text("Strict domain check: @siswa.um.edu.my")
+                        Text("Must end with @siswa.um.edu.my")
                     }
                 },
                 keyboardOptions = KeyboardOptions(
@@ -400,8 +367,6 @@ fun RegisterScreen(
                     .fillMaxWidth()
                     .testTag("register_email_input")
             )
-
-            Spacer(modifier = Modifier.height(8.dp))
 
             OutlinedTextField(
                 value = state.password,
@@ -440,8 +405,6 @@ fun RegisterScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
-
             OutlinedTextField(
                 value = state.confirmPassword,
                 onValueChange = onConfirmPasswordChanged,
@@ -466,8 +429,6 @@ fun RegisterScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
-
             PrimaryButton(
                 onClick = onRegisterClicked,
                 enabled = !state.isLoading,
@@ -486,11 +447,10 @@ fun RegisterScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
             TextButton(
                 onClick = onNavigateToLogin,
-                enabled = !state.isLoading
+                enabled = !state.isLoading,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
             ) {
                 Text("Already have an account? Sign In")
             }
@@ -514,8 +474,8 @@ fun ProfileSetupScreen(
 ) {
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text("Campus Commute Profile", fontWeight = FontWeight.SemiBold) },
+            RideTopBar(
+                title = "Campus Commute Profile",
                 actions = {
                     IconButton(onClick = onSignOut) {
                         Icon(
@@ -554,25 +514,7 @@ fun ProfileSetupScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            OutlinedTextField(
-                value = state.fullName,
-                onValueChange = onFullNameChanged,
-                label = { Text("Full Name") },
-                placeholder = { Text("Ahmad Daniel") },
-                leadingIcon = {
-                    Icon(imageVector = Icons.Default.Person, contentDescription = null)
-                },
-                singleLine = true,
-                isError = state.fullNameError != null,
-                supportingText = state.fullNameError?.let { err ->
-                    { Text(text = err, color = MaterialTheme.colorScheme.error) }
-                },
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Words,
-                    imeAction = ImeAction.Next
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
+            ProfileNameField(state, onFullNameChanged)
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -594,29 +536,7 @@ fun ProfileSetupScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            SelectionDropdownField(
-                label = "Primary Faculty",
-                selectedValue = state.selectedFaculty,
-                options = CampusCatalog.FACULTIES,
-                leadingIcon = {
-                    Icon(imageVector = Icons.Default.School, contentDescription = null)
-                },
-                errorMessage = state.facultyError,
-                onOptionSelected = onFacultySelected
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            SelectionDropdownField(
-                label = "Residential Zone",
-                selectedValue = state.selectedResidentialZone,
-                options = CampusCatalog.RESIDENTIAL_ZONES,
-                leadingIcon = {
-                    Icon(imageVector = Icons.Default.Home, contentDescription = null)
-                },
-                errorMessage = state.residentialZoneError,
-                onOptionSelected = onResidentialZoneSelected
-            )
+            ProfileCampusFields(state, onFacultySelected, onResidentialZoneSelected)
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -631,10 +551,10 @@ fun ProfileSetupScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CampusCatalog.GENDER_PREFERENCES.forEach { option ->
-                    FilterChip(
+                    ChoiceChip(
+                        label = option,
                         selected = state.selectedGenderPreference == option,
-                        onClick = { onGenderPreferenceSelected(option) },
-                        label = { Text(option) }
+                        onClick = { onGenderPreferenceSelected(option) }
                     )
                 }
             }
@@ -691,16 +611,10 @@ fun DriverRegistrationScreen(
 ) {
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text("Driver Vehicle Setup", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onSkipForNow) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Skip vehicle registration"
-                        )
-                    }
-                }
+            RideTopBar(
+                title = "Driver Vehicle Setup",
+                onBack = onSkipForNow,
+                backLabel = "Skip vehicle registration"
             )
         },
         modifier = modifier
@@ -807,10 +721,10 @@ fun DriverRegistrationScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CampusCatalog.SEAT_CAPACITIES.forEach { count ->
-                    FilterChip(
+                    ChoiceChip(
+                        label = "$count ${if (count == 1) "Seat" else "Seats"}",
                         selected = state.seatCapacity == count,
-                        onClick = { onSeatCapacitySelected(count) },
-                        label = { Text("$count ${if (count == 1) "Seat" else "Seats"}") }
+                        onClick = { onSeatCapacitySelected(count) }
                     )
                 }
             }
@@ -855,7 +769,91 @@ fun DriverRegistrationScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditProfileScreen(
+    state: AuthUiState,
+    onFullNameChanged: (String) -> Unit,
+    onFacultySelected: (String) -> Unit,
+    onResidentialZoneSelected: (String) -> Unit,
+    onSave: () -> Unit,
+    onCancel: () -> Unit
+) {
+    BackHandler(onBack = onCancel)
+    val canEdit = !state.isLoading
+    Scaffold(
+        topBar = { RideTopBar(title = "Edit Profile", onBack = if (canEdit) onCancel else null) }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ProfileNameField(state, onFullNameChanged, enabled = canEdit)
+            ProfileCampusFields(state, onFacultySelected, onResidentialZoneSelected, enabled = canEdit)
+            state.generalError?.let { InlineAlertBanner(message = it, isError = true) }
+            PrimaryButton(onClick = onSave, enabled = canEdit, modifier = Modifier.fillMaxWidth()) {
+                Text(if (canEdit) "Save changes" else "Saving…")
+            }
+            TextButton(onClick = onCancel, enabled = canEdit, modifier = Modifier.fillMaxWidth()) {
+                Text("Cancel")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileNameField(state: AuthUiState, onFullNameChanged: (String) -> Unit, enabled: Boolean = true) {
+    OutlinedTextField(
+        value = state.fullName,
+        onValueChange = onFullNameChanged,
+        enabled = enabled,
+        label = { Text("Full Name") },
+        placeholder = { Text("Ahmad Daniel") },
+        leadingIcon = { Icon(imageVector = Icons.Default.Person, contentDescription = null) },
+        singleLine = true,
+        isError = state.fullNameError != null,
+        supportingText = state.fullNameError?.let { error -> { Text(error) } },
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Words,
+            imeAction = ImeAction.Next
+        ),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun ProfileCampusFields(
+    state: AuthUiState,
+    onFacultySelected: (String) -> Unit,
+    onResidentialZoneSelected: (String) -> Unit,
+    enabled: Boolean = true
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SelectionDropdownField(
+            label = "Primary Faculty",
+            selectedValue = state.selectedFaculty,
+            options = CampusCatalog.FACULTIES,
+            leadingIcon = { Icon(imageVector = Icons.Default.School, contentDescription = null) },
+            errorMessage = state.facultyError,
+            onOptionSelected = onFacultySelected,
+            enabled = enabled
+        )
+        SelectionDropdownField(
+            label = "Residential Zone",
+            selectedValue = state.selectedResidentialZone,
+            options = CampusCatalog.RESIDENTIAL_ZONES,
+            leadingIcon = { Icon(imageVector = Icons.Default.Home, contentDescription = null) },
+            errorMessage = state.residentialZoneError,
+            onOptionSelected = onResidentialZoneSelected,
+            enabled = enabled
+        )
+    }
+}
+
 @Composable
 fun AuthenticatedProfileSummaryScreen(
     profile: UserProfile?,
@@ -863,12 +861,17 @@ fun AuthenticatedProfileSummaryScreen(
     onRegisterOrUpdateVehicle: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenTripTools: (() -> Unit)? = null
+    onOpenTripTools: (() -> Unit)? = null,
+    onRiderGenderChanged: ((RiderGender) -> Unit)? = null,
+    isSavingRiderGender: Boolean = false,
+    riderGenderError: String? = null,
+    onEditProfile: (() -> Unit)? = null
 ) {
+    var choosingGender by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text("UM-Ride Profile", fontWeight = FontWeight.SemiBold) },
+            RideTopBar(
+                title = "Your profile",
                 actions = {
                     IconButton(onClick = onLogout) {
                         Icon(
@@ -885,91 +888,147 @@ fun AuthenticatedProfileSummaryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(24.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+            BrandCard {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.VerifiedUser,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                    MemberAvatar(profile?.fullName.orEmpty(), Modifier.size(52.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = profile?.fullName?.ifBlank { "UM Student" } ?: "UM Student",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        Text(
+                            text = profile?.siswaEmail?.ifBlank { emailFallback } ?: emailFallback,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.94f)
                         )
                     }
-                    Text(
-                        text = profile?.siswaEmail?.ifBlank { emailFallback } ?: emailFallback,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    Text("Role: ${profile?.role ?: UserProfile.ROLE_RIDER}")
-                    Text("Faculty: ${profile?.faculty ?: "-"}")
-                    Text("Residential Zone: ${profile?.residentialZone ?: "-"}")
-                    Text("Gender Preference: ${profile?.genderPreference ?: "-"}")
-
-                    profile?.vehicleInfo?.let { vehicle ->
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                        Text(
-                            text = "Registered Vehicle",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
+                }
+                if (profile != null && onEditProfile != null) {
+                    TextButton(
+                        onClick = onEditProfile,
+                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                            containerColor = Color.White,
+                            contentColor = Color(0xFF1048B0)
                         )
-                        Text("Model: ${vehicle.model}")
-                        Text("Plate: ${vehicle.licensePlate}")
-                        if (vehicle.color.isNotBlank()) {
-                            Text("Color: ${vehicle.color}")
-                        }
-                        Text("Capacity: ${vehicle.seatCapacity} passenger seats")
+                    ) {
+                        Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Edit Profile")
                     }
                 }
             }
 
             if (onOpenTripTools != null) {
-                PrimaryButton(onClick = onOpenTripTools, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onOpenTripTools, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Route, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("Ride tools")
                 }
             }
 
-            OutlinedButton(
-                onClick = onRegisterOrUpdateVehicle,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(imageVector = Icons.Default.DirectionsCar, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    if (profile?.vehicleInfo == null) {
-                        "Register as Driver"
-                    } else {
-                        "Update Vehicle Details"
-                    }
-                )
+            SectionCard(title = "Commute profile") {
+                ProfileField("Role", (profile?.role ?: UserProfile.ROLE_RIDER).lowercase().replaceFirstChar(Char::titlecase))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Faculty",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FacultyBadge(profile?.faculty?.ifBlank { "—" } ?: "—")
+                }
+                ProfileField("Residential zone", profile?.residentialZone?.ifBlank { "—" } ?: "—")
+                ProfileField("Gender preference", profile?.genderPreference?.ifBlank { "—" } ?: "—")
             }
 
-            OutlinedButton(
-                onClick = onLogout,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(imageVector = Icons.AutoMirrored.Filled.Logout, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Sign Out")
+            if (profile != null && onRiderGenderChanged != null) {
+                SectionCard(title = "Booking eligibility") {
+                    ProfileField("Rider gender", profile.riderGender.label)
+                    Text("Used for rides with a Who can join rule.")
+                    OutlinedButton(onClick = { choosingGender = true }, enabled = !isSavingRiderGender) {
+                        Text(if (isSavingRiderGender) "Saving…" else "Change rider gender")
+                    }
+                    riderGenderError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            }
+
+            SectionCard(title = "Vehicle") {
+                val vehicle = profile?.vehicleInfo
+                if (vehicle == null) {
+                    Text(
+                        "Register a vehicle to offer rides.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    ProfileField("Model", vehicle.model)
+                    ProfileField("Plate", vehicle.licensePlate)
+                    if (vehicle.color.isNotBlank()) {
+                        ProfileField("Color", vehicle.color)
+                    }
+                    ProfileField("Passenger seats", vehicle.seatCapacity.toString())
+                }
+                OutlinedButton(onClick = onRegisterOrUpdateVehicle, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.DirectionsCar, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (vehicle == null) "Register as Driver" else "Update Vehicle Details")
+                }
             }
         }
+    }
+    if (choosingGender && onRiderGenderChanged != null) {
+        AlertDialog(
+            onDismissRequest = { choosingGender = false },
+            title = { Text("Rider gender") },
+            text = {
+                Column {
+                    RiderGender.entries.forEach { gender ->
+                        TextButton(
+                            onClick = {
+                                choosingGender = false
+                                onRiderGenderChanged(gender)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(gender.label) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { choosingGender = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun ProfileField(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleSmall,
+            textAlign = TextAlign.End
+        )
     }
 }
 
@@ -981,7 +1040,8 @@ private fun SelectionDropdownField(
     options: List<String>,
     leadingIcon: @Composable () -> Unit,
     errorMessage: String?,
-    onOptionSelected: (String) -> Unit
+    onOptionSelected: (String) -> Unit,
+    enabled: Boolean = true
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -992,6 +1052,7 @@ private fun SelectionDropdownField(
         OutlinedTextField(
             value = selectedValue,
             onValueChange = {},
+            enabled = enabled,
             readOnly = true,
             label = { Text(label) },
             leadingIcon = leadingIcon,
@@ -1003,7 +1064,7 @@ private fun SelectionDropdownField(
                 { Text(text = err, color = MaterialTheme.colorScheme.error) }
             },
             modifier = Modifier
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = enabled)
                 .fillMaxWidth()
         )
         ExposedDropdownMenu(

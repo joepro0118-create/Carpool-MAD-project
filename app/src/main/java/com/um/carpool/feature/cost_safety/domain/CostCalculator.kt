@@ -12,6 +12,10 @@ data class FareSplit(
 
 object CostCalculator {
     private val fuelPerKm = BigDecimal("0.25")
+    private val amountPattern = Regex("""\d{1,7}([.,]\d{0,3})?""")
+
+    fun parseAmount(value: String): BigDecimal? = value.trim()
+        .takeIf(amountPattern::matches)?.replace(',', '.')?.toBigDecimalOrNull()
 
     fun calculate(distanceKm: BigDecimal, tollsRm: BigDecimal, passengers: Int): FareSplit {
         require(distanceKm.signum() >= 0)

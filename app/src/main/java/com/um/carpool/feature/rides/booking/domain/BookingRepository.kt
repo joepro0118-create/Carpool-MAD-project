@@ -2,6 +2,7 @@ package com.um.carpool.feature.rides.booking.domain
 
 import com.um.carpool.core.common.Resource
 import com.um.carpool.core.model.Ride
+import com.um.carpool.core.model.RideVehicle
 import kotlinx.coroutines.flow.Flow
 
 interface BookingRepository {
@@ -14,6 +15,8 @@ interface BookingRepository {
 
     /** Emits true while this passenger holds a booking on the ride. */
     fun observeIsBooked(rideId: String, passengerId: String): Flow<Boolean>
+
+    suspend fun getRideVehicle(rideId: String): Result<RideVehicle?>
 
     /**
      * Atomically takes one seat and creates the booking. Fails with a
