@@ -63,8 +63,12 @@ class BookingViewModelsTest {
         private val uid: String?,
         private val profile: UserProfile?
     ) : AuthRepository {
+        var sessionError: IllegalStateException? = null
+
         override fun getCurrentUserId(): String? = uid
         override fun getCurrentUserEmail(): String? = profile?.siswaEmail
+        override suspend fun requireVerifiedCampusSession(userId: String): Result<Unit> =
+            sessionError?.let { Result.failure(it) } ?: Result.success(Unit)
         override suspend fun login(email: String, password: String) = Result.success(profile)
         override suspend fun register(email: String, password: String) = Result.success(uid.orEmpty())
         override suspend fun getUserProfile(userId: String) = Result.success(profile)
@@ -166,6 +170,42 @@ class BookingViewModelsTest {
         val noCar = driverProfile.copy(vehicleInfo = null)
         val vm = PostRideViewModel(FakeAuthRepository("driver", noCar), FakeBookingRepository()) { now }
         assertEquals(false, vm.uiState.value.hasVehicle)
+    }
+
+    @Test
+    fun `posting waits for a verified Firebase session and preserves the form for retry`() = runTest {
+        val repo = FakeBookingRepository()
+        val auth = FakeAuthRepository("driver", driverProfile.copy(siswaEmail = ""))
+        val vm = PostRideViewModel(auth, repo) { now }
+        auth.sessionError = IllegalStateException("Verify your UM student email before offering a ride.")
+
+        vm.onDestinationSelected("KK9")
+        vm.onDateSelected(LocalDate.of(2026, 12, 22))
+        vm.onTimeSelected(LocalTime.of(17, 0))
+        vm.onDistanceChanged("10.5")
+        vm.submit()
+
+        assertNull(repo.postedDraft)
+        assertEquals(auth.sessionError?.message, vm.uiState.value.submitError)
+        assertEquals(false, vm.uiState.value.isSubmitting)
+
+        auth.sessionError = null
+        vm.submit()
+
+        assertNull(vm.uiState.value.submitError)
+        val draft = checkNotNull(repo.postedDraft)
+        assertEquals("KK9", draft.destinationZone)
+        assertTrue(draft.driverVerified)
+    }
+
+    @Test
+    fun `a saved vehicle without seat capacity cannot offer seats`() = runTest {
+        val vehicle = checkNotNull(driverProfile.vehicleInfo).copy(seatCapacity = 0)
+        val profile = driverProfile.copy(vehicleInfo = vehicle)
+        val vm = PostRideViewModel(FakeAuthRepository("driver", profile), FakeBookingRepository()) { now }
+
+        assertEquals(false, vm.uiState.value.hasVehicle)
+        assertEquals(0, vm.uiState.value.maxSeats)
     }
 
     // ---------- BookingViewModel ----------

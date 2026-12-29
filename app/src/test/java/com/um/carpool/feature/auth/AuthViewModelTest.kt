@@ -132,6 +132,7 @@ class AuthViewModelTest {
 
         override fun getCurrentUserId(): String? = currentUid
         override fun getCurrentUserEmail(): String? = currentEmail
+        override suspend fun requireVerifiedCampusSession(userId: String) = Result.success(Unit)
 
         override suspend fun login(email: String, password: String): Result<UserProfile?> {
             currentUid = "uid-123"

@@ -1,7 +1,5 @@
 package com.um.carpool.feature.rides.booking.domain
 
-import com.um.carpool.feature.auth.domain.model.UserProfile
-import com.um.carpool.feature.auth.domain.validation.AuthValidator
 import java.math.BigDecimal
 
 /** What the driver filled in on the Post Ride form, ready to save to `/rides`. */
@@ -17,10 +15,6 @@ data class RideDraft(
     val estimatedDistanceKm: BigDecimal = BigDecimal.ZERO,
     val tollsRm: BigDecimal = BigDecimal.ZERO
 )
-
-/** A driver counts as verified when their profile email is a UM student address. */
-fun UserProfile.isVerifiedUmMember(): Boolean =
-    siswaEmail.trim().lowercase().endsWith(AuthValidator.SISWA_DOMAIN)
 
 /** Field errors for the Post Ride form. Null means the field is fine. */
 data class RideDraftErrors(

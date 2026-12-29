@@ -44,6 +44,28 @@ class AuthRepositoryImpl(
         return FirebaseAuth.getInstance().currentUser?.email
     }
 
+    override suspend fun requireVerifiedCampusSession(userId: String): Result<Unit> = runCatching {
+        val auth = requireFirebaseAuth()
+        val user = checkNotNull(auth.currentUser?.takeIf { it.uid == userId }) {
+            "Sign in again to offer a ride."
+        }
+        val cachedToken = user.getIdToken(false).await()
+        // An email link opened outside the app can leave the cached token unverified.
+        val token = if (cachedToken.claims["email_verified"] == true) {
+            cachedToken
+        } else {
+            user.getIdToken(true).await()
+        }
+        val email = token.claims["email"] as? String
+        check(auth.currentUser?.uid == userId) { "Sign in again to offer a ride." }
+        check(
+            token.claims["email_verified"] == true &&
+                email != null && AuthValidator.validateSiswaEmail(email) == ValidationResult.Valid
+        ) {
+            "Verify your UM student email before offering a ride."
+        }
+    }
+
     override suspend fun login(email: String, password: String): Result<UserProfile?> = runCatching {
         val normalizedEmail = AuthValidator.normalizeEmail(email)
         when (val emailValidation = AuthValidator.validateSiswaEmail(normalizedEmail)) {
@@ -210,10 +232,10 @@ class AuthRepositoryImpl(
         val vehicleMap = data["vehicleInfo"] as? Map<String, Any?>
         val vehicle = vehicleMap?.let { map ->
             val model = (map["model"] as? String).orEmpty()
-            val plate = (map["licensePlate"] as? String)
-                ?: (map["plate"] as? String).orEmpty()
+            val plate = (map.getOrDefault("licensePlate", map["plate"]) as? String).orEmpty()
             val color = (map["color"] as? String).orEmpty()
-            val seats = ((map["seatCapacity"] ?: map["seats"]) as? Number)?.toInt() ?: 4
+            val savedCapacity = map.getOrDefault("seatCapacity", map["seats"]) as? Long
+            val seats = savedCapacity?.takeIf { it in 1L..6L }?.toInt() ?: 0
             if (model.isNotBlank() || plate.isNotBlank()) {
                 VehicleInfo(
                     model = model,
