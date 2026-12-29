@@ -6,12 +6,13 @@ import com.um.carpool.core.common.Resource
 import com.um.carpool.feature.auth.domain.model.CampusCatalog
 import com.um.carpool.feature.auth.domain.model.UserProfile
 import com.um.carpool.feature.auth.domain.repository.AuthRepository
+import com.um.carpool.feature.auth.domain.validation.AuthValidator
+import com.um.carpool.feature.auth.domain.validation.ValidationResult
 import com.um.carpool.feature.cost_safety.domain.CostCalculator
 import com.um.carpool.feature.rides.booking.domain.BookingRepository
 import com.um.carpool.feature.rides.booking.domain.PostRideValidator
 import com.um.carpool.feature.rides.booking.domain.RideDraft
 import com.um.carpool.feature.rides.booking.domain.RideDraftErrors
-import com.um.carpool.feature.rides.booking.domain.isVerifiedUmMember
 import com.um.carpool.feature.rides.feed.domain.CAMPUS_ZONE
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,10 +43,16 @@ data class PostRideUiState(
     val tolls: String = ""
 ) {
     val maxSeats: Int
-        get() = profile.dataOrNull()?.vehicleInfo?.seatCapacity ?: 0
+        get() {
+            val vehicle = profile.dataOrNull()?.vehicleInfo ?: return 0
+            val isValid = AuthValidator.validateVehicleModel(vehicle.model) == ValidationResult.Valid &&
+                AuthValidator.validateLicensePlate(vehicle.licensePlate) == ValidationResult.Valid &&
+                AuthValidator.validateSeatCapacity(vehicle.seatCapacity) == ValidationResult.Valid
+            return if (isValid) vehicle.seatCapacity else 0
+        }
 
     val hasVehicle: Boolean
-        get() = profile.dataOrNull()?.vehicleInfo != null
+        get() = maxSeats > 0
 
     val distanceKm: BigDecimal?
         get() = CostCalculator.parseAmount(distance)?.takeIf { it.signum() > 0 }
@@ -96,7 +103,7 @@ class PostRideViewModel(
                                 profile = Resource.Success(profile),
                                 pickupFaculty = it.pickupFaculty.ifBlank { profile.faculty },
                                 genderPreference = profile.genderPreference,
-                                seats = profile.vehicleInfo?.seatCapacity ?: 1
+                                seats = profile.vehicleInfo?.seatCapacity?.coerceAtLeast(1) ?: 1
                             )
                         }
                     }
@@ -144,7 +151,7 @@ class PostRideViewModel(
     fun submit() {
         val state = _uiState.value
         val profile = state.profile.dataOrNull() ?: return
-        if (state.isSubmitting) return
+        if (state.isSubmitting || !state.hasVehicle) return
 
         val distance = state.distanceKm
         val tolls = state.tollsRm
@@ -167,7 +174,7 @@ class PostRideViewModel(
         val draft = RideDraft(
             driverId = profile.uid,
             driverName = profile.fullName,
-            driverVerified = profile.isVerifiedUmMember(),
+            driverVerified = true,
             originFaculty = state.pickupFaculty,
             destinationZone = state.destination,
             departureEpochMillis = checkNotNull(state.departureEpochMillis),
@@ -179,7 +186,11 @@ class PostRideViewModel(
 
         _uiState.update { it.copy(isSubmitting = true, submitError = null) }
         viewModelScope.launch {
-            bookingRepository.postRide(draft)
+            authRepository.requireVerifiedCampusSession(profile.uid)
+                .fold(
+                    onSuccess = { bookingRepository.postRide(draft) },
+                    onFailure = { Result.failure(it) }
+                )
                 .onSuccess { rideId ->
                     _uiState.update { it.copy(isSubmitting = false, postedRideId = rideId) }
                 }

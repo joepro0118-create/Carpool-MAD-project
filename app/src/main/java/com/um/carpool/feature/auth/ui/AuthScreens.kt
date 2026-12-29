@@ -977,7 +977,8 @@ fun AuthenticatedProfileSummaryScreen(
                     if (vehicle.color.isNotBlank()) {
                         ProfileField("Color", vehicle.color)
                     }
-                    ProfileField("Passenger seats", vehicle.seatCapacity.toString())
+                    val capacity = vehicle.seatCapacity.takeIf { it in CampusCatalog.SEAT_CAPACITIES }
+                    ProfileField("Passenger seats", capacity?.toString() ?: "Not set")
                 }
                 OutlinedButton(onClick = onRegisterOrUpdateVehicle, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.DirectionsCar, contentDescription = null, modifier = Modifier.size(20.dp))

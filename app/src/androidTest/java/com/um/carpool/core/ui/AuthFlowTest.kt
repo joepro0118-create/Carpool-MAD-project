@@ -115,6 +115,7 @@ class AuthFlowTest {
 
         override fun getCurrentUserId(): String? = restoredProfile?.uid
         override fun getCurrentUserEmail(): String? = restoredProfile?.siswaEmail
+        override suspend fun requireVerifiedCampusSession(userId: String) = Result.success(Unit)
         override suspend fun login(email: String, password: String): Result<UserProfile?> {
             logins++
             return Result.failure(IllegalStateException("Test login recorded"))
