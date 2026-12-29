@@ -54,7 +54,7 @@ Universiti Malaya (UM) commuters face severe daily mobility bottlenecks during p
 * **FR-5.1 (AI Natural-Language Commute Recommender):** An integrated AI assistant (Gemini via Firebase Callable Function `parseCommute`, with direct Gemini API and offline regex fallbacks) shall parse natural-language commute requests (e.g., *"From FSKTM to Section 17 at 5pm"*) and rank matching carpools within $\pm 15$ minutes of the requested Malaysia time.
 * **FR-5.2 (Carbon Footprint Offset Calculator):** The system shall automatically compute net $CO_2$ emissions avoided per completed trip using the formula:
   $$\text{CO}_2\text{ Saved (kg)} = \text{Distance (km)} \times 0.192 \times \text{Checked-In Passengers}$$
-  alongside urban tree equivalents (60 kg/year per tree), using idempotent server-side crediting so each completed ride is credited at most once.
+  alongside urban tree equivalents (US EPA: 60 kg CO₂ per urban tree seedling grown for 10 years), using idempotent server-side crediting so each completed ride is credited at most once.
 * **FR-5.3 (Personal & Inter-Faculty SDG 13 Leaderboard):** The system shall aggregate individual and faculty-wide $CO_2$ savings into a real-time UM sustainability dashboard, trip impact calculator, and inter-faculty leaderboard.
 
 ---

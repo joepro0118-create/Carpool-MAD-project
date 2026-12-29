@@ -100,7 +100,7 @@ fun SDG13DashboardScreen(impact: Resource<CarbonDashboard>, onRetry: () -> Unit)
                             style = MaterialTheme.typography.bodyLarge
                         )
                         Text(
-                            "Based on the estimated annual CO₂ uptake of an urban tree.",
+                            "Based on US EPA's 60 kg CO₂ per urban tree seedling grown for 10 years.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.9f)
                         )

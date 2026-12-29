@@ -15,7 +15,7 @@ interface CarbonTrackerRepository {
 
 object CarbonCalculator {
     private val kgPerKm = BigDecimal("0.192")
-    private const val KG_PER_TREE_YEAR = 60.0
+    private const val KG_PER_TREE_SEEDLING = 60.0
 
     fun avoidedKg(distanceKm: BigDecimal, passengers: Int): BigDecimal {
         require(distanceKm.signum() >= 0)
@@ -24,6 +24,6 @@ object CarbonCalculator {
             .setScale(3, RoundingMode.HALF_UP)
     }
 
-    // EPA equivalency for the estimated annual uptake of an urban tree grown for ten years.
-    fun treeEquivalents(kilograms: Double): Double = kilograms / KG_PER_TREE_YEAR
+    // US EPA equivalency: 0.060 metric tons (60 kg) CO2 sequestered per urban tree seedling grown for 10 years.
+    fun treeEquivalents(kilograms: Double): Double = kilograms / KG_PER_TREE_SEEDLING
 }
