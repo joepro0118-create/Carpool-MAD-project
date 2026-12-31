@@ -3,6 +3,7 @@ package com.um.carpool.feature.auth.data
 import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.um.carpool.feature.auth.domain.model.RiderGender
@@ -101,6 +102,22 @@ class AuthRepositoryImpl(
         runCatching { firebaseUser.sendEmailVerification().await() }
 
         firebaseUser.uid
+    }
+
+    override suspend fun sendPasswordResetEmail(email: String): Result<Unit> = runCatching {
+        val normalizedEmail = AuthValidator.normalizeEmail(email)
+        when (val emailValidation = AuthValidator.validateSiswaEmail(normalizedEmail)) {
+            is ValidationResult.Invalid -> throw IllegalArgumentException(emailValidation.message)
+            ValidationResult.Valid -> Unit
+        }
+
+        val auth = requireFirebaseAuth()
+        try {
+            auth.sendPasswordResetEmail(normalizedEmail).await()
+        } catch (_: FirebaseAuthInvalidUserException) {
+            // Avoid disclosing whether an account exists for this email.
+        }
+        Unit
     }
 
     override suspend fun getUserProfile(userId: String): Result<UserProfile?> = runCatching {

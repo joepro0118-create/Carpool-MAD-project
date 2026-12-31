@@ -69,6 +69,33 @@ class AuthFlowTest {
     }
 
     @Test
+    fun forgotPasswordRejectsInvalidDomainAndShowsConfirmationForSiswaEmail() {
+        val auth = RecordingAuthRepository()
+        val model = AuthViewModel(auth)
+        render(model, dark = false)
+
+        compose.onNodeWithTag("login_forgot_password_button").performScrollTo().performClick()
+        val email = compose.onNodeWithTag("forgot_password_email_input")
+        email.performScrollTo().performTextInput("student@gmail.com")
+        compose.onNodeWithTag("forgot_password_email_error", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("forgot_password_submit_button").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(0, auth.passwordResets) }
+
+        email.performScrollTo().performTextReplacement("student@siswa.um.edu.my")
+        compose.onNodeWithTag("forgot_password_email_error", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("forgot_password_submit_button").performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(1, auth.passwordResets)
+            assertEquals("student@siswa.um.edu.my", auth.lastPasswordResetEmail)
+        }
+        compose.onNodeWithTag("forgot_password_confirmation").assertIsDisplayed()
+        compose.onNodeWithText(AuthViewModel.PASSWORD_RESET_CONFIRMATION).assertIsDisplayed()
+
+        compose.onNodeWithText("Back to sign in").performScrollTo().performClick()
+        compose.onNodeWithTag("login_submit_button").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun signedInShellOpensCommuteSearchImpactAndRideTools() {
         assumeTrue(
             "Use a debug build without the team's Firebase configuration for this navigation check.",
@@ -112,6 +139,8 @@ class AuthFlowTest {
     private class RecordingAuthRepository(private val restoredProfile: UserProfile? = null) : AuthRepository {
         var logins = 0
         var registrations = 0
+        var passwordResets = 0
+        var lastPasswordResetEmail: String? = null
 
         override fun getCurrentUserId(): String? = restoredProfile?.uid
         override fun getCurrentUserEmail(): String? = restoredProfile?.siswaEmail
@@ -123,6 +152,11 @@ class AuthFlowTest {
         override suspend fun register(email: String, password: String): Result<String> {
             registrations++
             return Result.failure(IllegalStateException("Test registration recorded"))
+        }
+        override suspend fun sendPasswordResetEmail(email: String): Result<Unit> {
+            passwordResets++
+            lastPasswordResetEmail = email
+            return Result.success(Unit)
         }
         override suspend fun getUserProfile(userId: String): Result<UserProfile?> =
             Result.success(restoredProfile?.takeIf { it.uid == userId })
