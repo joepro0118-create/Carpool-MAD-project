@@ -123,9 +123,64 @@ class AuthViewModelTest {
         assertEquals(expected, fakeRepo.getUserProfile(driver.uid).getOrThrow())
     }
 
+    @Test
+    fun `password reset validates siswa email and shows generic confirmation`() = runTest {
+        val fakeRepo = FakeAuthRepository()
+        val viewModel = AuthViewModel(fakeRepo)
+
+        viewModel.onEmailChanged("student@gmail.com")
+        viewModel.navigateToForgotPassword()
+
+        assertEquals(AuthScreenStep.FORGOT_PASSWORD, viewModel.uiState.value.currentStep)
+        assertEquals("student@gmail.com", viewModel.uiState.value.email)
+        assertNotNull(viewModel.uiState.value.emailError)
+
+        viewModel.submitPasswordReset()
+        assertEquals(emptyList<String>(), fakeRepo.passwordResetRequests)
+        assertNull(viewModel.uiState.value.statusBanner)
+
+        viewModel.onEmailChanged("u2105541@siswa.um.edu.my")
+        assertNull(viewModel.uiState.value.emailError)
+        viewModel.submitPasswordReset()
+
+        assertEquals(listOf("u2105541@siswa.um.edu.my"), fakeRepo.passwordResetRequests)
+        assertEquals(AuthViewModel.PASSWORD_RESET_CONFIRMATION, viewModel.uiState.value.statusBanner)
+        assertNull(viewModel.uiState.value.generalError)
+
+        viewModel.onEmailChanged("other@siswa.um.edu.my")
+        assertNull(viewModel.uiState.value.statusBanner)
+    }
+
+    @Test
+    fun `password reset surfaces repository errors and clears banner on back to login`() = runTest {
+        val fakeRepo = FakeAuthRepository().apply {
+            passwordResetResult = Result.failure(IllegalStateException("Network error"))
+        }
+        val viewModel = AuthViewModel(fakeRepo)
+
+        viewModel.navigateToForgotPassword()
+        viewModel.onEmailChanged("u2105541@siswa.um.edu.my")
+        viewModel.submitPasswordReset()
+
+        assertEquals("Network error", viewModel.uiState.value.generalError)
+        assertNull(viewModel.uiState.value.statusBanner)
+
+        fakeRepo.passwordResetResult = Result.success(Unit)
+        viewModel.submitPasswordReset()
+        assertEquals(AuthViewModel.PASSWORD_RESET_CONFIRMATION, viewModel.uiState.value.statusBanner)
+        assertNull(viewModel.uiState.value.generalError)
+
+        viewModel.navigateToLogin()
+        assertEquals(AuthScreenStep.LOGIN, viewModel.uiState.value.currentStep)
+        assertNull(viewModel.uiState.value.statusBanner)
+        assertNull(viewModel.uiState.value.generalError)
+    }
+
     private class FakeAuthRepository(initialProfile: UserProfile? = null) : AuthRepository {
         private var currentUid = initialProfile?.uid
         private var currentEmail = initialProfile?.siswaEmail
+        val passwordResetRequests = mutableListOf<String>()
+        var passwordResetResult: Result<Unit> = Result.success(Unit)
         private val profiles = mutableMapOf<String, UserProfile>().apply {
             initialProfile?.let { put(it.uid, it) }
         }
@@ -144,6 +199,11 @@ class AuthViewModelTest {
             currentUid = "uid-123"
             currentEmail = email
             return Result.success("uid-123")
+        }
+
+        override suspend fun sendPasswordResetEmail(email: String): Result<Unit> {
+            passwordResetRequests += email
+            return passwordResetResult
         }
 
         override suspend fun getUserProfile(userId: String): Result<UserProfile?> =
