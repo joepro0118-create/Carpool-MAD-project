@@ -11,14 +11,23 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.google.firebase.FirebaseApp
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.functions.FirebaseFunctionsException
 import com.um.carpool.core.model.PickupPoint
 import com.um.carpool.feature.cost_safety.data.EmergencySOSManager
+import java.util.Date
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,9 +56,14 @@ internal data class PickupUiState(
 )
 
 internal class PickupViewModel(private val rideId: String, context: Context) : ViewModel() {
-    private val location = EmergencySOSManager(context.applicationContext)
-    private val locationClient = LocationServices.getFusedLocationProviderClient(context.applicationContext)
-    val userId: String = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+    private val appContext = context.applicationContext
+    private val location = EmergencySOSManager(appContext)
+    private val locationClient = LocationServices.getFusedLocationProviderClient(appContext)
+    val userId: String = if (FirebaseApp.getApps(appContext).isEmpty()) {
+        ""
+    } else {
+        FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+    }
     private val state = MutableStateFlow(PickupUiState())
     val uiState = state.asStateFlow()
     private var poll: Job? = null
@@ -57,6 +71,9 @@ internal class PickupViewModel(private val rideId: String, context: Context) : V
     private var starting = false
     private var lastFix: Location? = null
     private var locationUpdates: LocationCallback? = null
+
+    @Volatile
+    private var useFirestoreFallback = false
 
     fun open() {
         if (poll?.isActive == true) return
@@ -111,10 +128,36 @@ internal class PickupViewModel(private val rideId: String, context: Context) : V
                 if (person.id == userId) person.copy(point = null) else person
             })
         }
-        if (oldSession != null && FirebaseAuth.getInstance().currentUser?.uid == userId) {
+        if (oldSession != null && FirebaseApp.getApps(appContext).isNotEmpty() &&
+            FirebaseAuth.getInstance().currentUser?.uid == userId
+        ) {
             // Dispatch even if navigation is about to clear the ViewModel. The server
             // only ends this session, and unreadable stale fixes expire if offline.
-            send("STOP", mapOf("session" to oldSession))
+            if (useFirestoreFallback) {
+                stopSharingDirectly()
+            } else {
+                send("STOP", mapOf("session" to oldSession)).addOnFailureListener { err ->
+                    if (err.isCallableMissing()) {
+                        useFirestoreFallback = true
+                        stopSharingDirectly()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopSharingDirectly() {
+        if (userId.isBlank() || FirebaseApp.getApps(appContext).isEmpty()) return
+        cleanupScope.launch {
+            runCatching {
+                FirebaseFirestore.getInstance()
+                    .collection(RIDES)
+                    .document(rideId)
+                    .collection(PICKUP_LOCATIONS)
+                    .document(userId)
+                    .delete()
+                    .await()
+            }
         }
     }
 
@@ -185,8 +228,13 @@ internal class PickupViewModel(private val rideId: String, context: Context) : V
                     (coordinates?.get("latitude") as? Number)?.toDouble(),
                     (coordinates?.get("longitude") as? Number)?.toDouble()
                 ) else null
-                PickupPerson(id, data["name"] as? String ?: "Ride participant", data["checkedIn"] == true,
-                    position, (data["updatedAt"] as? Number)?.toLong())
+                PickupPerson(
+                    id,
+                    data["name"] as? String ?: "Ride participant",
+                    data["checkedIn"] == true,
+                    position,
+                    (data["updatedAt"] as? Number)?.toLong()
+                )
             }
             state.update { it.copy(people = people, canShare = canShare, statusMessage = null) }
         } catch (cancelled: CancellationException) {
@@ -195,8 +243,11 @@ internal class PickupViewModel(private val rideId: String, context: Context) : V
             if (active != session || starting) return
             stopSharing()
             state.update { value ->
-                value.copy(canShare = false, people = value.people.map { it.copy(point = null) },
-                    statusMessage = "Live locations unavailable")
+                value.copy(
+                    canShare = false,
+                    people = value.people.map { it.copy(point = null) },
+                    statusMessage = "Live locations unavailable"
+                )
             }
         }
     }
@@ -209,9 +260,11 @@ internal class PickupViewModel(private val rideId: String, context: Context) : V
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                state.update { it.copy(actionError = (error as? FirebaseFunctionsException)
-                    ?.takeIf { failure -> failure.code == FirebaseFunctionsException.Code.FAILED_PRECONDITION }
-                    ?.message ?: "Could not update pickup. Try again.") }
+                val preconditionMsg = (error as? PickupPreconditionException)?.message
+                    ?: (error as? FirebaseFunctionsException)
+                        ?.takeIf { failure -> failure.code == FirebaseFunctionsException.Code.FAILED_PRECONDITION }
+                        ?.message
+                state.update { it.copy(actionError = preconditionMsg ?: "Could not update pickup. Try again.") }
             } finally {
                 state.update { it.copy(working = false) }
             }
@@ -219,16 +272,245 @@ internal class PickupViewModel(private val rideId: String, context: Context) : V
     }
 
     private suspend fun call(action: String, fields: Map<String, Any> = emptyMap()): Map<*, *> {
-        check(userId.isNotEmpty() && FirebaseAuth.getInstance().currentUser?.uid == userId) {
+        check(
+            userId.isNotEmpty() && FirebaseApp.getApps(appContext).isNotEmpty() &&
+                FirebaseAuth.getInstance().currentUser?.uid == userId
+        ) {
             "Sign in again to open this pickup."
         }
-        return withTimeoutOrNull(6_000) { send(action, fields).await().getData() as? Map<*, *> }
+        if (!useFirestoreFallback) {
+            try {
+                val response = withTimeoutOrNull(6_000) {
+                    send(action, fields).await().getData() as? Map<*, *>
+                }
+                if (response != null) return response
+                error("Pickup request timed out.")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (error.isCallableMissing()) {
+                    useFirestoreFallback = true
+                } else {
+                    throw error
+                }
+            }
+        }
+        return withTimeoutOrNull(8_000) { directPickupAction(action, fields) }
             ?: error("Pickup request timed out.")
     }
+
+    private suspend fun refreshAuthTokenIfUnverified() {
+        if (FirebaseApp.getApps(appContext).isEmpty()) return
+        runCatching {
+            val user = FirebaseAuth.getInstance().currentUser ?: return
+            val cached = user.getIdToken(false).await()
+            if (cached.claims["email_verified"] != true) {
+                user.getIdToken(true).await()
+            }
+        }
+    }
+
+    private suspend fun directPickupAction(action: String, fields: Map<String, Any>): Map<String, Any?> {
+        refreshAuthTokenIfUnverified()
+        val firestore = FirebaseFirestore.getInstance()
+        val rideRef = firestore.collection(RIDES).document(rideId)
+        val locationsRef = rideRef.collection(PICKUP_LOCATIONS)
+        val ownLocationRef = locationsRef.document(userId)
+
+        if (action == "STOP") {
+            runCatching { ownLocationRef.delete().await() }
+            return emptyMap()
+        }
+
+        if (action == "SET_PIN") {
+            val rawPoint = fields["point"] as? Map<*, *>
+            val pin = PickupPoint.from(
+                (rawPoint?.get("latitude") as? Number)?.toDouble(),
+                (rawPoint?.get("longitude") as? Number)?.toDouble()
+            ) ?: throw PickupPreconditionException("Choose a valid pickup location.")
+
+            firestore.runTransaction { transaction ->
+                val trip = transaction.get(rideRef)
+                if (!trip.exists()) throw PickupPreconditionException("This ride is no longer available.")
+                if (trip.getString("driverId") != userId) {
+                    throw PickupPreconditionException("Only the driver can do that.")
+                }
+                val status = trip.getString("status") ?: "OPEN"
+                if (status != "OPEN" && status != "FULL") {
+                    throw PickupPreconditionException("Pickup has ended for this ride.")
+                }
+                transaction.update(
+                    rideRef,
+                    mapOf("pickupLocation" to mapOf("latitude" to pin.latitude, "longitude" to pin.longitude))
+                )
+            }.await()
+            return emptyMap()
+        }
+
+        if (action == "CHECK_IN") {
+            val passengerId = (fields["passengerId"] as? String)?.trim().orEmpty()
+            if (passengerId.isBlank()) throw PickupPreconditionException("Choose a valid passenger.")
+            val bookingsSnap = rideRef.collection(BOOKINGS).limit(6).get().await()
+            val pendingBefore = bookingsSnap.documents.count { it.getTimestamp("checkedInAt") == null }
+            val passengerBookingRef = rideRef.collection(BOOKINGS).document(passengerId)
+
+            firestore.runTransaction { transaction ->
+                val trip = transaction.get(rideRef)
+                val passengerSnap = transaction.get(passengerBookingRef)
+                if (!trip.exists()) throw PickupPreconditionException("This ride is no longer available.")
+                if (trip.getString("driverId") != userId) {
+                    throw PickupPreconditionException("Only the driver can do that.")
+                }
+                val status = trip.getString("status") ?: "OPEN"
+                if ((status != "OPEN" && status != "FULL") ||
+                    !passengerSnap.exists() ||
+                    passengerSnap.getTimestamp("checkedInAt") != null
+                ) {
+                    throw PickupPreconditionException("This passenger can no longer be checked in.")
+                }
+                transaction.update(passengerBookingRef, mapOf("checkedInAt" to FieldValue.serverTimestamp()))
+                transaction.delete(locationsRef.document(passengerId))
+                if (pendingBefore <= 1) {
+                    transaction.delete(ownLocationRef)
+                }
+            }.await()
+            return emptyMap()
+        }
+
+        // READ, BEGIN, UPDATE
+        val trip = rideRef.get().await()
+        if (!trip.exists()) throw PickupPreconditionException("This ride is no longer available.")
+        val driverId = trip.getString("driverId").orEmpty()
+        val isDriver = userId == driverId
+        val status = trip.getString("status") ?: "OPEN"
+        val beforeStart = status == "OPEN" || status == "FULL"
+
+        val bookings: List<DocumentSnapshot> = if (isDriver) {
+            rideRef.collection(BOOKINGS).limit(6).get().await().documents
+        } else {
+            val ownBooking = rideRef.collection(BOOKINGS).document(userId).get().await()
+            if (!ownBooking.exists()) {
+                throw PickupPreconditionException("Your booking is no longer active.")
+            }
+            listOf(ownBooking)
+        }
+
+        val pending = bookings.filter { it.getTimestamp("checkedInAt") == null }
+        val pinMap = trip.get("pickupLocation") as? Map<*, *>
+        val pin = PickupPoint.from(
+            (pinMap?.get("latitude") as? Number)?.toDouble(),
+            (pinMap?.get("longitude") as? Number)?.toDouble()
+        )
+        val canShare = beforeStart && pending.isNotEmpty() && pin != null
+
+        if (action == "BEGIN" && !canShare) {
+            throw PickupPreconditionException("Location sharing is unavailable for this pickup.")
+        }
+
+        data class ParticipantRow(val id: String, val name: String, val checkedIn: Boolean)
+
+        val participants = if (!beforeStart) {
+            emptyList()
+        } else {
+            listOf(
+                ParticipantRow(
+                    id = driverId,
+                    name = trip.getString("driverName").orEmpty().ifBlank { "Driver" },
+                    checkedIn = false
+                )
+            ) + bookings.map { record ->
+                ParticipantRow(
+                    id = record.id,
+                    name = record.getString("riderName").orEmpty().ifBlank { "Passenger" },
+                    checkedIn = record.getTimestamp("checkedInAt") != null
+                )
+            }
+        }
+
+        val readableIds = if (canShare) participants.filter { !it.checkedIn }.map { it.id } else emptyList()
+        val positions = buildMap<String, DocumentSnapshot> {
+            for (personId in readableIds) {
+                val snap = runCatching { locationsRef.document(personId).get().await() }.getOrNull()
+                if (snap != null && snap.exists()) put(personId, snap)
+            }
+        }
+
+        val now = System.currentTimeMillis()
+        val sessionArg = fields["session"] as? String
+        val ownDoc = positions[userId]
+        val activeSession = ownDoc != null &&
+            ownDoc.getString("session") == sessionArg &&
+            (ownDoc.getTimestamp("expiresAt")?.toDate()?.time ?: 0L) > now
+
+        val rawPoint = fields["point"] as? Map<*, *>
+        val freshPoint = PickupPoint.from(
+            (rawPoint?.get("latitude") as? Number)?.toDouble(),
+            (rawPoint?.get("longitude") as? Number)?.toDouble()
+        )
+
+        val writingLocation = sessionArg != null && canShare &&
+            (action == "BEGIN" || (action == "UPDATE" && activeSession))
+        if (writingLocation) {
+            ownLocationRef.set(
+                mapOf(
+                    "session" to sessionArg,
+                    "point" to if (action == "UPDATE" && freshPoint != null) freshPoint.payload() else null,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                    "expiresAt" to Timestamp(Date(now + LOCATION_LIFETIME_MS))
+                )
+            ).await()
+        }
+
+        return mapOf(
+            "canShare" to canShare,
+            "sharing" to writingLocation,
+            "people" to participants.map { person ->
+                val record = positions[person.id]
+                val notExpired = (record?.getTimestamp("expiresAt")?.toDate()?.time ?: 0L) > now
+                val savedPoint = if (notExpired) record?.get("point") as? Map<*, *> else null
+                val changed = person.id == userId && writingLocation
+                val effectivePoint = if (changed) {
+                    if (action == "UPDATE" && freshPoint != null) freshPoint.payload() else null
+                } else {
+                    savedPoint
+                }
+                val effectiveUpdatedAt = if (changed) {
+                    now
+                } else {
+                    record?.getTimestamp("updatedAt")?.toDate()?.time
+                }
+                mapOf(
+                    "id" to person.id,
+                    "name" to person.name,
+                    "checkedIn" to person.checkedIn,
+                    "point" to effectivePoint,
+                    "updatedAt" to effectiveUpdatedAt
+                )
+            }
+        )
+    }
+
+    private fun Throwable.isCallableMissing(): Boolean {
+        val fnError = generateSequence(this) { it.cause }
+            .filterIsInstance<FirebaseFunctionsException>()
+            .firstOrNull() ?: return false
+        return fnError.code == FirebaseFunctionsException.Code.NOT_FOUND ||
+            fnError.code == FirebaseFunctionsException.Code.UNIMPLEMENTED
+    }
+
+    private class PickupPreconditionException(message: String) : Exception(message)
 
     private fun send(action: String, fields: Map<String, Any>) =
         FirebaseFunctions.getInstance().getHttpsCallable("updatePickup")
             .call(fields + mapOf("rideId" to rideId, "action" to action))
 
     private fun PickupPoint.payload() = mapOf("latitude" to latitude, "longitude" to longitude)
+
+    companion object {
+        private const val RIDES = "rides"
+        private const val BOOKINGS = "bookings"
+        private const val PICKUP_LOCATIONS = "pickupLocations"
+        private const val LOCATION_LIFETIME_MS = 25_000L
+        private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
 }

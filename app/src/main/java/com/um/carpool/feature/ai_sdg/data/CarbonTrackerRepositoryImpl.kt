@@ -23,24 +23,31 @@ class CarbonTrackerRepositoryImpl(private val context: Context) : CarbonTrackerR
         }
 
         val database = FirebaseFirestore.getInstance()
-        var personalKg: Double? = null
+        var profilePersonalKg: Double? = null
+        var sparkPersonalKg: Double? = 0.0
         var facultyTotals: List<FacultyCarbonTotal>? = null
 
         fun publish() {
-            val personal = personalKg ?: return
+            val basePersonal = profilePersonalKg ?: return
+            val sparkPersonal = sparkPersonalKg ?: 0.0
             val faculties = facultyTotals ?: return
-            trySend(Resource.Success(CarbonDashboard(personal, faculties)))
+            trySend(Resource.Success(CarbonDashboard(basePersonal + sparkPersonal, faculties)))
         }
 
         val personalListener = database.collection("users").document(userId).addSnapshotListener { snapshot, error ->
             if (error != null) {
-                personalKg = null
+                profilePersonalKg = null
                 trySend(Resource.Error("Personal impact is unavailable. Sign in and try again."))
             } else {
-                personalKg = kilograms(snapshot?.get("totalCo2SavedKg")) ?: 0.0
+                profilePersonalKg = kilograms(snapshot?.get("totalCo2SavedKg")) ?: 0.0
                 publish()
             }
         }
+        val sparkPersonalListener = database.collection("carbonUserTotals").document(userId)
+            .addSnapshotListener { snapshot, error ->
+                sparkPersonalKg = if (error != null) 0.0 else (kilograms(snapshot?.get("totalCo2SavedKg")) ?: 0.0)
+                publish()
+            }
         val leaderboardListener = database.collection("carbonFacultyTotals")
             .orderBy("totalCo2SavedKg", Query.Direction.DESCENDING)
             .limit(RideCatalog.PICKUP_FACULTIES.size.toLong())
@@ -59,6 +66,7 @@ class CarbonTrackerRepositoryImpl(private val context: Context) : CarbonTrackerR
             }
         awaitClose {
             personalListener.remove()
+            sparkPersonalListener.remove()
             leaderboardListener.remove()
         }
     }

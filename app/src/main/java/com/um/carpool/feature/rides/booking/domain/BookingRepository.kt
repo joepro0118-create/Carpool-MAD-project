@@ -24,4 +24,11 @@ interface BookingRepository {
      * Returns the booking ID.
      */
     suspend fun reserveSeat(rideId: String, passengerId: String, passengerName: String = ""): Result<String>
+
+    suspend fun reserveSeat(
+        rideId: String,
+        passengerId: String,
+        passengerName: String,
+        passengerFaculty: String
+    ): Result<String> = reserveSeat(rideId, passengerId, passengerName)
 }

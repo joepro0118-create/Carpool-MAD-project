@@ -181,7 +181,9 @@ class PostRideViewModel(
             totalSeats = state.seats,
             genderPreference = state.genderPreference,
             estimatedDistanceKm = checkNotNull(distance),
-            tollsRm = checkNotNull(tolls)
+            tollsRm = checkNotNull(tolls),
+            vehicleModel = profile.vehicleInfo?.model.orEmpty().trim(),
+            vehiclePlate = profile.vehicleInfo?.licensePlate.orEmpty().trim().uppercase()
         )
 
         _uiState.update { it.copy(isSubmitting = true, submitError = null) }

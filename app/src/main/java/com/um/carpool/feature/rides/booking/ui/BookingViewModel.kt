@@ -141,7 +141,8 @@ class BookingViewModel(
                 return@launch
             }
             val passengerName = profile?.fullName.orEmpty()
-            bookingRepository.reserveSeat(rideId, passengerId, passengerName)
+            val passengerFaculty = profile?.faculty.orEmpty()
+            bookingRepository.reserveSeat(rideId, passengerId, passengerName, passengerFaculty)
                 .onSuccess { _uiState.update { it.copy(dialog = BookingDialogState.Success) } }
                 .onFailure { error -> _uiState.update { it.copy(dialog = failed(error)) } }
         }

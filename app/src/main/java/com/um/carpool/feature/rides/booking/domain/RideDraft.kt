@@ -13,7 +13,9 @@ data class RideDraft(
     val totalSeats: Int,
     val genderPreference: String,
     val estimatedDistanceKm: BigDecimal = BigDecimal.ZERO,
-    val tollsRm: BigDecimal = BigDecimal.ZERO
+    val tollsRm: BigDecimal = BigDecimal.ZERO,
+    val vehicleModel: String = "",
+    val vehiclePlate: String = ""
 )
 
 /** Field errors for the Post Ride form. Null means the field is fine. */

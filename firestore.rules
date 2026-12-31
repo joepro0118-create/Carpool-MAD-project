@@ -1,8 +1,114 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: users
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - uid: string (optional, must match {uid} if present) - user identifier
+//   - name / fullName: string (optional, <= 160 chars) - student display name
+//   - siswaEmail: string (optional, <= 254 chars) - UM student email (PII)
+//   - matricId: string (optional, <= 64 chars) - student matriculation ID (PII)
+//   - faculty: string (optional, <= 120 chars) - home faculty
+//   - residentialZone: string (optional, <= 120 chars) - residential area
+//   - genderPreference / gender: string (optional, <= 64 chars) - ride preference
+//   - riderGender: string (optional, enum: UNSPECIFIED, FEMALE, MALE) - eligibility gender
+//   - role: string (optional, <= 32 chars) - RIDER or DRIVER
+//   - ratingAvg: number (optional, 0..5) - rating average
+//   - vehicleInfo: map (optional) - driver vehicle metadata & seatCapacity (1..6)
+//   - totalCo2SavedKg: number (optional, server-owned, 0 on create, immutable by client)
+//
+// Collection: rides
+// Document ID: {rideId}
+// Fields:
+//   - driverId: string (required, immutable, == request.auth.uid on create)
+//   - driverName: string (required, immutable, <= 160 chars)
+//   - driverVerified: bool (required, immutable, == true)
+//   - originFaculty: string (required, immutable, <= 120 chars)
+//   - destinationZone: string (required, immutable, <= 160 chars)
+//   - departureTimestamp: timestamp (required, immutable, > request.time on create)
+//   - availableSeats: int (required, 0..totalSeats)
+//   - totalSeats: int (required, immutable, 1..vehicle capacity)
+//   - estimatedDistanceKm: number (required, immutable, >= 0)
+//   - baseFuelCostRm: number (required, immutable, >= 0, matches fare formula when tollsRm set)
+//   - tollsRm: number (optional, immutable, 0..9999999.99)
+//   - genderPreference: string (required, immutable, enum: No Preference, Female Only, Male Only)
+//   - status: string (required, enum: OPEN, FULL, IN_PROGRESS, COMPLETED, CANCELLED)
+//   - createdAt: timestamp (required, immutable, == request.time on create)
+//   - pickupLocation: map (optional, {latitude, longitude} set by driver before start)
+//   - startedAt: timestamp (optional, == request.time when status -> IN_PROGRESS)
+//   - completedAt: timestamp (optional, == request.time when status -> COMPLETED)
+//   - cancelledAt: timestamp (optional, == request.time when status -> CANCELLED)
+//   - checkedInPassengerCount: int (optional, 0..6, set on start/complete)
+//   - finalShareRm: number (optional, 0..99999999.99, set on complete)
+//
+// Subcollection: rides/{rideId}/vehicle
+// Document ID: details
+// Fields:
+//   - model: string (required, <= 120 chars)
+//   - licensePlate: string (required, <= 32 chars)
+//
+// Subcollection: rides/{rideId}/bookings
+// Document ID: {riderId}
+// Fields:
+//   - rideId: string (required, immutable, == {rideId})
+//   - riderId: string (required, immutable, == {riderId})
+//   - riderName: string (required, immutable, <= 160 chars)
+//   - riderFaculty: string (optional, immutable, validFaculty)
+//   - pickupNote: string (required, immutable, <= 500 chars)
+//   - calculatedShareRm: number (required, 0..99999999.99)
+//   - paymentStatus: string (required, enum: PENDING, REPORTED, CONFIRMED, NO_SHOW)
+//   - sosTriggered: bool (required, immutable, == false on create)
+//   - createdAt: timestamp (required, immutable, == request.time on create)
+//   - checkedInAt: timestamp (optional, set once to request.time by driver before start)
+//
+// Subcollection: rides/{rideId}/pickupLocations
+// Document ID: {participantId}
+// Fields:
+//   - session: string (required, lowercase UUID pattern ^[a-f0-9-]{36}$)
+//   - point: map or null (optional/nullable, validGeoMap when non-null)
+//   - updatedAt: timestamp (required, == request.time)
+//   - expiresAt: timestamp (required)
+//
+// Collection: carbonRideReceipts
+// Document ID: {rideId}
+// Fields:
+//   - totalGrams: int (required, immutable, 1..500000)
+//   - recordedAt: timestamp (required, immutable, == request.time)
+//
+// Collection: carbonUserTotals
+// Document ID: {uid}
+// Fields:
+//   - uid: string (required, immutable, == {uid})
+//   - totalCo2SavedKg: number (required, monotonic +delta in (0, 500])
+//   - lastCreditedRideId: string (required, must match receipt created in same tx)
+//
+// Collection: carbonFacultyTotals
+// Document ID: {facultyId}
+// Fields:
+//   - faculty: string (required, immutable, == {facultyId} and validFaculty)
+//   - totalCo2SavedKg: number (required, monotonic +delta in (0, 500])
+//   - lastCreditedRideId: string (required, must match receipt created in same tx)
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ===============================================================
+    // Identity & Path Helpers
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
     function campusAccount() {
-      return request.auth != null
+      return isAuthenticated()
         && request.auth.token.email is string
         && request.auth.token.email.matches('^[^@]+@siswa[.]um[.]edu[.]my$');
     }
@@ -23,11 +129,35 @@ service cloud.firestore {
       return /databases/$(database)/documents/users/$(uid);
     }
 
+    function bookingPath(rideId, riderId) {
+      return /databases/$(database)/documents/rides/$(rideId)/bookings/$(riderId);
+    }
+
+    function validGeoMap(point) {
+      return point is map
+        && point.keys().hasAll(['latitude', 'longitude'])
+        && point.keys().hasOnly(['latitude', 'longitude'])
+        && point.latitude is number
+        && point.latitude >= -90 && point.latitude <= 90
+        && point.longitude is number
+        && point.longitude >= -180 && point.longitude <= 180;
+    }
+
+    function validFaculty(faculty) {
+      return faculty is string
+        && faculty in ['FSKTM', 'Engineering', 'Law', 'Science', 'Business'];
+    }
+
+    // ===============================================================
+    // Domain Validators & Business Logic Helpers
+    // ===============================================================
+
     function vehicleHasCapacity(vehicle, seats) {
       let model = vehicle.get('model', '');
       let plate = vehicle.get('licensePlate', vehicle.get('plate', ''));
       let capacity = vehicle.get('seatCapacity', vehicle.get('seats', 0));
-      return model is string && model.matches('.*[^[:space:]].*[^[:space:]].*')
+      return model is string && model.size() <= 120
+        && model.matches('.*[^[:space:]].*[^[:space:]].*')
         && plate is string && plate.matches('^[A-Za-z0-9 ]{2,12}$')
         && plate.matches('.*[A-Za-z].*') && plate.matches('.*[0-9].*')
         && capacity is int && capacity >= 1 && capacity <= 6
@@ -56,8 +186,21 @@ service cloud.firestore {
       return profile.get('riderGender', 'UNSPECIFIED') in ['UNSPECIFIED', 'FEMALE', 'MALE'];
     }
 
-    function bookingPath(rideId, riderId) {
-      return /databases/$(database)/documents/rides/$(rideId)/bookings/$(riderId);
+    function validUserProfile(uid, profile) {
+      return profile.keys().size() <= 30
+        && validRiderGender(profile)
+        && (!('uid' in profile) || (profile.uid is string && profile.uid == uid))
+        && (!('name' in profile) || (profile.name is string && profile.name.size() <= 160))
+        && (!('fullName' in profile) || (profile.fullName is string && profile.fullName.size() <= 160))
+        && (!('siswaEmail' in profile) || (profile.siswaEmail is string && profile.siswaEmail.size() <= 254))
+        && (!('matricId' in profile) || (profile.matricId is string && profile.matricId.size() <= 64))
+        && (!('faculty' in profile) || (profile.faculty is string && profile.faculty.size() <= 120))
+        && (!('residentialZone' in profile) || (profile.residentialZone is string && profile.residentialZone.size() <= 120))
+        && (!('genderPreference' in profile) || (profile.genderPreference is string && profile.genderPreference.size() <= 64))
+        && (!('gender' in profile) || (profile.gender is string && profile.gender.size() <= 64))
+        && (!('role' in profile) || (profile.role is string && profile.role.size() <= 32))
+        && (!('ratingAvg' in profile) || (profile.ratingAvg is number && profile.ratingAvg >= 0 && profile.ratingAvg <= 5))
+        && (!('vehicleInfo' in profile) || profile.vehicleInfo == null || (profile.vehicleInfo is map && profile.vehicleInfo.keys().size() <= 10));
     }
 
     function validNewRide(ride) {
@@ -67,11 +210,11 @@ service cloud.firestore {
           'baseFuelCostRm', 'tollsRm', 'genderPreference', 'status', 'createdAt'
         ])
         && ride.driverId == request.auth.uid
-        && ride.driverName is string
+        && ride.driverName is string && ride.driverName.size() <= 160
         && ride.driverVerified == true
-        && ride.originFaculty is string
-        && ride.destinationZone is string
-        && ride.departureTimestamp > request.time
+        && ride.originFaculty is string && ride.originFaculty.size() <= 120
+        && ride.destinationZone is string && ride.destinationZone.size() <= 160
+        && ride.departureTimestamp is timestamp && ride.departureTimestamp > request.time
         && driverCanOfferSeats(request.auth.uid, ride.totalSeats)
         && ride.availableSeats is int && ride.availableSeats == ride.totalSeats
         && ride.estimatedDistanceKm is number && ride.estimatedDistanceKm >= 0
@@ -106,26 +249,259 @@ service cloud.firestore {
       return !exists(path) && existsAfter(path);
     }
 
+    function releasesOneSeat(before, after) {
+      return before.driverId != request.auth.uid
+        && before.status in ['OPEN', 'FULL']
+        && before.availableSeats is int && before.totalSeats is int
+        && before.availableSeats >= 0 && before.availableSeats < before.totalSeats
+        && after.diff(before).affectedKeys().hasOnly(['availableSeats', 'status'])
+        && after.availableSeats is int && after.availableSeats == before.availableSeats + 1
+        && after.status == 'OPEN';
+    }
+
+    function deletesOwnBooking(rideId) {
+      let path = bookingPath(rideId, request.auth.uid);
+      return exists(path) && !existsAfter(path);
+    }
+
+    function driverSetsPickupPin(before, after) {
+      return before.driverId == request.auth.uid
+        && before.status in ['OPEN', 'FULL']
+        && after.diff(before).affectedKeys().hasOnly(['pickupLocation'])
+        && 'pickupLocation' in after
+        && validGeoMap(after.pickupLocation);
+    }
+
+    function driverCancelsOwnRide(before, after) {
+      return before.driverId == request.auth.uid
+        && before.status in ['OPEN', 'FULL']
+        && after.diff(before).affectedKeys().hasOnly(['status', 'availableSeats', 'cancelledAt'])
+        && after.status == 'CANCELLED'
+        && after.availableSeats is int && after.availableSeats == 0
+        && 'cancelledAt' in after && after.cancelledAt == request.time;
+    }
+
+    function driverStartsOwnRide(before, after) {
+      return before.driverId == request.auth.uid
+        && before.status in ['OPEN', 'FULL']
+        && before.totalSeats is int && before.availableSeats is int
+        && after.diff(before).affectedKeys().hasOnly(['status', 'startedAt', 'checkedInPassengerCount'])
+        && after.status == 'IN_PROGRESS'
+        && 'startedAt' in after && after.startedAt == request.time
+        && 'checkedInPassengerCount' in after && after.checkedInPassengerCount is int
+        && after.checkedInPassengerCount >= 0
+        && after.checkedInPassengerCount <= (before.totalSeats - before.availableSeats);
+    }
+
+    function driverCompletesOwnRide(before, after) {
+      return before.driverId == request.auth.uid
+        && before.status == 'IN_PROGRESS'
+        && after.diff(before).affectedKeys().hasOnly(['status', 'completedAt', 'finalShareRm', 'checkedInPassengerCount'])
+        && after.status == 'COMPLETED'
+        && 'completedAt' in after && after.completedAt == request.time
+        && 'finalShareRm' in after && after.finalShareRm is number
+        && after.finalShareRm >= 0 && after.finalShareRm <= 99999999.99
+        && 'checkedInPassengerCount' in after && after.checkedInPassengerCount is int
+        && after.checkedInPassengerCount >= 0 && after.checkedInPassengerCount <= 6;
+    }
+
+    function validRideVehicle(data) {
+      return data.keys().hasAll(['model', 'licensePlate'])
+        && data.keys().hasOnly(['model', 'licensePlate'])
+        && data.model is string && data.model.size() <= 120
+        && data.licensePlate is string && data.licensePlate.size() <= 32;
+    }
+
     function validNewBooking(rideId, riderId, booking) {
-      return booking.keys().hasOnly([
-          'rideId', 'riderId', 'riderName', 'pickupNote', 'calculatedShareRm', 'paymentStatus',
-          'sosTriggered', 'createdAt'
+      return booking.keys().hasAll([
+          'rideId', 'riderId', 'riderName', 'pickupNote', 'calculatedShareRm',
+          'paymentStatus', 'sosTriggered', 'createdAt'
+        ])
+        && booking.keys().hasOnly([
+          'rideId', 'riderId', 'riderName', 'riderFaculty', 'pickupNote',
+          'calculatedShareRm', 'paymentStatus', 'sosTriggered', 'createdAt'
         ])
         && booking.rideId == rideId && booking.riderId == riderId
-        && booking.riderName is string && booking.pickupNote is string
-        && booking.calculatedShareRm is number && booking.calculatedShareRm >= 0
+        && booking.riderName is string && booking.riderName.size() <= 160
+        && (!('riderFaculty' in booking) || validFaculty(booking.riderFaculty))
+        && booking.pickupNote is string && booking.pickupNote.size() <= 500
+        && booking.calculatedShareRm is number
+        && booking.calculatedShareRm >= 0 && booking.calculatedShareRm <= 99999999.99
         && booking.paymentStatus == 'PENDING'
         && booking.sosTriggered == false
         && booking.createdAt == request.time;
     }
 
+    function driverChecksInPassenger(rideId, before, after) {
+      let rideDoc = get(ridePath(rideId));
+      return rideDoc != null
+        && rideDoc.data.driverId == request.auth.uid
+        && rideDoc.data.status in ['OPEN', 'FULL']
+        && !('checkedInAt' in before)
+        && after.diff(before).affectedKeys().hasOnly(['checkedInAt'])
+        && 'checkedInAt' in after
+        && after.checkedInAt == request.time;
+    }
+
+    function driverSettlesBookingOnComplete(rideId, before, after) {
+      let rideBeforeDoc = get(ridePath(rideId));
+      let rideAfterDoc = getAfter(ridePath(rideId));
+      let checkedIn = 'checkedInAt' in before && before.checkedInAt is timestamp;
+      return rideBeforeDoc != null && rideAfterDoc != null
+        && rideBeforeDoc.data.driverId == request.auth.uid
+        && rideBeforeDoc.data.status == 'IN_PROGRESS'
+        && rideAfterDoc.data.status == 'COMPLETED'
+        && 'finalShareRm' in rideAfterDoc.data
+        && rideAfterDoc.data.finalShareRm is number
+        && rideAfterDoc.data.finalShareRm >= 0
+        && (
+          (checkedIn
+            && after.diff(before).affectedKeys().hasOnly(['calculatedShareRm'])
+            && 'calculatedShareRm' in after
+            && after.calculatedShareRm is number
+            && after.calculatedShareRm == rideAfterDoc.data.finalShareRm)
+          || (!checkedIn
+            && after.diff(before).affectedKeys().hasOnly(['calculatedShareRm', 'paymentStatus'])
+            && 'calculatedShareRm' in after
+            && after.calculatedShareRm is number
+            && after.calculatedShareRm == 0
+            && 'paymentStatus' in after
+            && after.paymentStatus == 'NO_SHOW')
+        );
+    }
+
+    function passengerReportsPayment(rideId, riderId, before, after) {
+      let rideDoc = get(ridePath(rideId));
+      return rideDoc != null
+        && request.auth.uid == riderId
+        && rideDoc.data.driverId != request.auth.uid
+        && rideDoc.data.status == 'COMPLETED'
+        && rideDoc.data.get('finalShareRm', 0) is number
+        && rideDoc.data.get('finalShareRm', 0) > 0
+        && before.get('paymentStatus', 'PENDING') == 'PENDING'
+        && before.get('calculatedShareRm', 0) is number
+        && before.get('calculatedShareRm', 0) > 0
+        && after.diff(before).affectedKeys().hasOnly(['paymentStatus'])
+        && 'paymentStatus' in after
+        && after.paymentStatus == 'REPORTED';
+    }
+
+    function driverConfirmsPayment(rideId, before, after) {
+      let rideDoc = get(ridePath(rideId));
+      return rideDoc != null
+        && rideDoc.data.driverId == request.auth.uid
+        && rideDoc.data.status == 'COMPLETED'
+        && rideDoc.data.get('finalShareRm', 0) is number
+        && rideDoc.data.get('finalShareRm', 0) > 0
+        && before.get('paymentStatus', 'PENDING') == 'REPORTED'
+        && before.get('calculatedShareRm', 0) is number
+        && before.get('calculatedShareRm', 0) > 0
+        && after.diff(before).affectedKeys().hasOnly(['paymentStatus'])
+        && 'paymentStatus' in after
+        && after.paymentStatus == 'CONFIRMED';
+    }
+
+    function rideHasActivePickupSharing(ride) {
+      return ride.status in ['OPEN', 'FULL']
+        && 'pickupLocation' in ride
+        && validGeoMap(ride.pickupLocation);
+    }
+
+    function isActiveBookedPassenger(rideId, uid) {
+      let bookingDoc = get(bookingPath(rideId, uid));
+      return bookingDoc != null && !('checkedInAt' in bookingDoc.data);
+    }
+
+    function isActivePickupParticipant(rideId, ride, uid) {
+      return uid == ride.driverId || isActiveBookedPassenger(rideId, uid);
+    }
+
+    function canGetPickupLocation(rideId, participantId) {
+      let rideDoc = get(ridePath(rideId));
+      return rideDoc != null
+        && rideHasActivePickupSharing(rideDoc.data)
+        && (
+          (request.auth.uid == participantId && isActivePickupParticipant(rideId, rideDoc.data, request.auth.uid))
+          || (request.auth.uid == rideDoc.data.driverId && isActiveBookedPassenger(rideId, participantId))
+          || (participantId == rideDoc.data.driverId && isActiveBookedPassenger(rideId, request.auth.uid))
+        );
+    }
+
+    function validPickupLocationPayload(data) {
+      return data.keys().hasAll(['session', 'updatedAt', 'expiresAt'])
+        && data.keys().hasOnly(['session', 'point', 'updatedAt', 'expiresAt'])
+        && data.session is string
+        && data.session.matches('^[a-f0-9-]{36}$')
+        && (!('point' in data) || data.point == null || validGeoMap(data.point))
+        && data.updatedAt == request.time
+        && data.expiresAt is timestamp;
+    }
+
+    function canWriteOwnPickupLocation(rideId, participantId, data) {
+      let rideDoc = get(ridePath(rideId));
+      return request.auth.uid == participantId
+        && rideDoc != null
+        && rideHasActivePickupSharing(rideDoc.data)
+        && isActivePickupParticipant(rideId, rideDoc.data, request.auth.uid)
+        && validPickupLocationPayload(data);
+    }
+
+    function validNewCarbonReceipt(rideId, data) {
+      let rideDoc = getAfter(ridePath(rideId));
+      return rideDoc != null
+        && rideDoc.data.driverId == request.auth.uid
+        && rideDoc.data.status == 'COMPLETED'
+        && rideDoc.data.get('checkedInPassengerCount', 0) is int
+        && rideDoc.data.get('checkedInPassengerCount', 0) >= 1
+        && data.keys().hasAll(['totalGrams', 'recordedAt'])
+        && data.keys().hasOnly(['totalGrams', 'recordedAt'])
+        && data.totalGrams is int
+        && data.totalGrams > 0
+        && data.totalGrams <= 500000
+        && data.recordedAt == request.time;
+    }
+
+    function hasCurrentTxCarbonReceipt(rideId) {
+      let receiptDoc = getAfter(/databases/$(database)/documents/carbonRideReceipts/$(rideId));
+      return receiptDoc != null && receiptDoc.data.recordedAt == request.time;
+    }
+
+    function createdCarbonReceiptInThisTx(rideId) {
+      return rideId is string
+        && rideId.size() > 0
+        && rideId.size() <= 128
+        && !rideId.matches('.*/.*')
+        && hasCurrentTxCarbonReceipt(rideId);
+    }
+
+    function validCarbonUserTotal(uid, data) {
+      return data.keys().hasAll(['uid', 'totalCo2SavedKg', 'lastCreditedRideId'])
+        && data.keys().hasOnly(['uid', 'totalCo2SavedKg', 'lastCreditedRideId'])
+        && data.uid == uid
+        && data.totalCo2SavedKg is number
+        && createdCarbonReceiptInThisTx(data.lastCreditedRideId);
+    }
+
+    function validCarbonFacultyTotal(facultyId, data) {
+      return validFaculty(facultyId)
+        && data.keys().hasAll(['faculty', 'totalCo2SavedKg', 'lastCreditedRideId'])
+        && data.keys().hasOnly(['faculty', 'totalCo2SavedKg', 'lastCreditedRideId'])
+        && data.faculty == facultyId
+        && data.totalCo2SavedKg is number
+        && createdCarbonReceiptInThisTx(data.lastCreditedRideId);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
     match /users/{uid} {
       allow get: if ownProfile(uid);
       allow create: if ownProfile(uid)
-        && validRiderGender(request.resource.data)
+        && validUserProfile(uid, request.resource.data)
         && request.resource.data.get('totalCo2SavedKg', 0) == 0;
       allow update: if ownProfile(uid)
-        && validRiderGender(request.resource.data)
+        && validUserProfile(uid, request.resource.data)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['totalCo2SavedKg']);
     }
 
@@ -133,25 +509,70 @@ service cloud.firestore {
       allow read: if campusAccount();
       allow create: if verifiedCampusAccount() && validNewRide(request.resource.data);
 
-      // A reservation must decrement the ride and create the rider's booking atomically.
-      allow update: if verifiedCampusAccount()
-        && consumesOneSeat(resource.data, request.resource.data)
-        && createsOwnBooking(rideId);
-      // The trusted ride lifecycle function starts, completes, and cancels rides and bookings.
+      allow update: if verifiedCampusAccount() && (
+        (consumesOneSeat(resource.data, request.resource.data) && createsOwnBooking(rideId))
+        || (releasesOneSeat(resource.data, request.resource.data) && deletesOwnBooking(rideId))
+        || driverSetsPickupPin(resource.data, request.resource.data)
+        || driverCancelsOwnRide(resource.data, request.resource.data)
+        || driverStartsOwnRide(resource.data, request.resource.data)
+        || driverCompletesOwnRide(resource.data, request.resource.data)
+      );
+
+      match /vehicle/{docId} {
+        allow get: if verifiedCampusAccount()
+          && docId == 'details'
+          && exists(ridePath(rideId))
+          && get(ridePath(rideId)).data.status != 'CANCELLED'
+          && (
+            get(ridePath(rideId)).data.driverId == request.auth.uid
+            || exists(bookingPath(rideId, request.auth.uid))
+          );
+        allow create, update: if verifiedCampusAccount()
+          && docId == 'details'
+          && validRideVehicle(request.resource.data)
+          && (
+            (exists(ridePath(rideId)) && get(ridePath(rideId)).data.driverId == request.auth.uid)
+            || (existsAfter(ridePath(rideId)) && getAfter(ridePath(rideId)).data.driverId == request.auth.uid)
+          );
+      }
 
       match /bookings/{riderId} {
         allow get: if ownProfile(riderId);
         allow read: if verifiedCampusAccount()
-          && get(ridePath(rideId)).data.driverId == request.auth.uid
-          && get(ridePath(rideId)).data.status == 'COMPLETED';
-        allow create: if verifiedCampusAccount() && request.auth.uid == riderId
+          && exists(ridePath(rideId))
+          && get(ridePath(rideId)).data.driverId == request.auth.uid;
+        allow create: if verifiedCampusAccount()
+          && request.auth.uid == riderId
           && validNewBooking(rideId, riderId, request.resource.data)
+          && exists(ridePath(rideId))
+          && existsAfter(ridePath(rideId))
           && consumesOneSeat(get(ridePath(rideId)).data, getAfter(ridePath(rideId)).data);
+        allow update: if verifiedCampusAccount() && (
+          driverChecksInPassenger(rideId, resource.data, request.resource.data)
+          || driverSettlesBookingOnComplete(rideId, resource.data, request.resource.data)
+          || passengerReportsPayment(rideId, riderId, resource.data, request.resource.data)
+          || driverConfirmsPayment(rideId, resource.data, request.resource.data)
+        );
+        allow delete: if verifiedCampusAccount()
+          && request.auth.uid == riderId
+          && exists(ridePath(rideId))
+          && existsAfter(ridePath(rideId))
+          && releasesOneSeat(get(ridePath(rideId)).data, getAfter(ridePath(rideId)).data);
       }
 
       match /pickupLocations/{participantId} {
-        // The callable checks current booking membership, check-in, and ride status on every request.
-        allow read, write: if false;
+        allow get: if verifiedCampusAccount() && canGetPickupLocation(rideId, participantId);
+        allow list: if verifiedCampusAccount()
+          && exists(ridePath(rideId))
+          && get(ridePath(rideId)).data.driverId == request.auth.uid
+          && get(ridePath(rideId)).data.status in ['OPEN', 'FULL'];
+        allow create, update: if verifiedCampusAccount()
+          && canWriteOwnPickupLocation(rideId, participantId, request.resource.data);
+        allow delete: if verifiedCampusAccount()
+          && (
+            request.auth.uid == participantId
+            || (exists(ridePath(rideId)) && get(ridePath(rideId)).data.driverId == request.auth.uid)
+          );
       }
     }
 
@@ -160,9 +581,35 @@ service cloud.firestore {
       allow list: if ownProfile(resource.data.riderId);
     }
 
-    match /carbonFacultyTotals/{facultyId} {
-      allow read: if verifiedCampusAccount();
+    match /carbonRideReceipts/{rideId} {
+      allow create: if verifiedCampusAccount()
+        && validNewCarbonReceipt(rideId, request.resource.data);
     }
-    // Completion events and credit receipts are private to the Admin SDK.
+
+    match /carbonUserTotals/{uid} {
+      allow get: if ownProfile(uid);
+      allow create: if verifiedCampusAccount()
+        && validCarbonUserTotal(uid, request.resource.data)
+        && request.resource.data.totalCo2SavedKg > 0
+        && request.resource.data.totalCo2SavedKg <= 500;
+      allow update: if verifiedCampusAccount()
+        && validCarbonUserTotal(uid, request.resource.data)
+        && resource.data.get('totalCo2SavedKg', 0) is number
+        && request.resource.data.totalCo2SavedKg > resource.data.get('totalCo2SavedKg', 0)
+        && (request.resource.data.totalCo2SavedKg - resource.data.get('totalCo2SavedKg', 0)) <= 500;
+    }
+
+    match /carbonFacultyTotals/{facultyId} {
+      allow read: if campusAccount();
+      allow create: if verifiedCampusAccount()
+        && validCarbonFacultyTotal(facultyId, request.resource.data)
+        && request.resource.data.totalCo2SavedKg > 0
+        && request.resource.data.totalCo2SavedKg <= 500;
+      allow update: if verifiedCampusAccount()
+        && validCarbonFacultyTotal(facultyId, request.resource.data)
+        && resource.data.get('totalCo2SavedKg', 0) is number
+        && request.resource.data.totalCo2SavedKg > resource.data.get('totalCo2SavedKg', 0)
+        && (request.resource.data.totalCo2SavedKg - resource.data.get('totalCo2SavedKg', 0)) <= 500;
+    }
   }
 }
