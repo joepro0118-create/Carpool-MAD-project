@@ -121,7 +121,7 @@ fun UmRideNavHost(
                 rideId = entry.arguments?.getString(UmRideRoutes.RIDE_ID_ARG).orEmpty(),
                 onOpenPickup = navController::openTripMap,
                 onOpenRideTools = navController::openTripTools,
-                onTripCompleted = { navController.returnToRides(entry) }
+                onTripCompleted = {}
             )
         }
 
@@ -129,10 +129,16 @@ fun UmRideNavHost(
             route = UmRideRoutes.RIDE_PICKUP,
             arguments = listOf(navArgument(UmRideRoutes.RIDE_ID_ARG) { type = NavType.StringType })
         ) { entry ->
+            val rideId = entry.arguments?.getString(UmRideRoutes.RIDE_ID_ARG).orEmpty()
             PickupRoute(
-                entry.arguments?.getString(UmRideRoutes.RIDE_ID_ARG).orEmpty(),
+                rideId = rideId,
                 onOpenRideTools = navController::openTripTools,
-                onTripCompleted = { navController.returnToRides(entry) }
+                onTripCompleted = {
+                    navController.navigate("rides/detail/$rideId") {
+                        popUpTo(UmRideRoutes.RIDE_PICKUP) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
             )
         }
 
@@ -157,7 +163,12 @@ fun UmRideNavHost(
                 val vehicle by booking.rideVehicle.collectAsStateWithLifecycle()
                 val ride = trip.ride.dataOrNull()
                 if (ride?.status == RideStatus.COMPLETED) {
-                    LaunchedEffect(entry) { navController.returnToRides(entry) }
+                    LaunchedEffect(entry) { 
+                        navController.navigate("rides/detail/$rideId") {
+                            popUpTo(UmRideRoutes.RIDE_TOOLS) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
                     return@composable
                 }
                 if (trip.canSeeVehicle) ride to vehicle else null to null

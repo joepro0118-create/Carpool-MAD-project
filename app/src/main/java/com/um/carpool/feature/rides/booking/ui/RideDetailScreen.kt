@@ -92,7 +92,7 @@ fun RideDetailRoute(
                     onOpenPickup?.invoke(ride)
                 }
             }
-            ride?.status == RideStatus.COMPLETED && sawOngoingTrip && isParticipant -> onTripCompleted()
+            //ride?.status == RideStatus.COMPLETED && sawOngoingTrip && isParticipant -> onTripCompleted()
         }
     }
     RideDetailScreen(
