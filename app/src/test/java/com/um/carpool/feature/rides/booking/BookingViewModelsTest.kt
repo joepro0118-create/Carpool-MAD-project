@@ -91,6 +91,7 @@ class BookingViewModelsTest {
         val ride = MutableStateFlow<Resource<Ride>>(Resource.Loading)
         val booked = MutableStateFlow(false)
         var postedDraft: RideDraft? = null
+        var lastPassengerName: String? = null
         var reserveResult: CompletableDeferred<Result<String>> = CompletableDeferred()
         val lifecycleResult = CompletableDeferred<Result<Unit>>()
         var lifecycleRequest: Triple<String, RideLifecycleAction, Double?>? = null
@@ -102,8 +103,10 @@ class BookingViewModelsTest {
 
         override fun observeRide(rideId: String): Flow<Resource<Ride>> = ride
         override fun observeIsBooked(rideId: String, passengerId: String): Flow<Boolean> = booked
-        override suspend fun reserveSeat(rideId: String, passengerId: String, passengerName: String) =
-            reserveResult.await()
+        override suspend fun reserveSeat(rideId: String, passengerId: String, passengerName: String): Result<String> {
+            lastPassengerName = passengerName
+            return reserveResult.await()
+        }
 
         override suspend fun updateRideLifecycle(
             rideId: String,
@@ -244,6 +247,25 @@ class BookingViewModelsTest {
 
         val dialog = vm.uiState.value.dialog as BookingDialogState.Failed
         assertTrue(dialog.rideFull)
+        assertEquals("Passenger", repo.lastPassengerName)
+    }
+
+    @Test
+    fun `blank or overlong passenger name is normalized before reserving`() = runTest {
+        val blankRepo = FakeBookingRepository()
+        val blankProfile = UserProfile(uid = "rider", fullName = "   ")
+        val blankVm = BookingViewModel("r1", blankRepo, FakeAuthRepository("rider", blankProfile), blankRepo)
+        blankRepo.ride.value = Resource.Success(openRide)
+        blankVm.onConfirmBooking()
+        assertEquals("Passenger", blankRepo.lastPassengerName)
+
+        val longRepo = FakeBookingRepository()
+        val longName = "A".repeat(100)
+        val longProfile = UserProfile(uid = "rider", fullName = longName)
+        val longVm = BookingViewModel("r1", longRepo, FakeAuthRepository("rider", longProfile), longRepo)
+        longRepo.ride.value = Resource.Success(openRide)
+        longVm.onConfirmBooking()
+        assertEquals(80, longRepo.lastPassengerName?.length)
     }
 
     @Test

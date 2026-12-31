@@ -140,7 +140,7 @@ class BookingViewModel(
                 _uiState.update { it.copy(dialog = failed(BookingException.RiderNotEligible())) }
                 return@launch
             }
-            val passengerName = profile?.fullName.orEmpty()
+            val passengerName = profile?.fullName.orEmpty().trim().take(80).ifBlank { "Passenger" }
             val passengerFaculty = profile?.faculty.orEmpty()
             bookingRepository.reserveSeat(rideId, passengerId, passengerName, passengerFaculty)
                 .onSuccess { _uiState.update { it.copy(dialog = BookingDialogState.Success) } }
