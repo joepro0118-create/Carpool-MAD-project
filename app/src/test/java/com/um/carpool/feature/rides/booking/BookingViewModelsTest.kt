@@ -72,6 +72,7 @@ class BookingViewModelsTest {
             sessionError?.let { Result.failure(it) } ?: Result.success(Unit)
         override suspend fun login(email: String, password: String) = Result.success(profile)
         override suspend fun register(email: String, password: String) = Result.success(uid.orEmpty())
+        override suspend fun sendPasswordResetEmail(email: String) = Result.success(Unit)
         override suspend fun getUserProfile(userId: String) = Result.success(profile)
         override suspend fun saveUserProfile(profile: UserProfile) = Result.success(profile)
         override suspend fun updateProfileDetails(

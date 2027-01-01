@@ -10,6 +10,7 @@ interface AuthRepository {
     suspend fun requireVerifiedCampusSession(userId: String): Result<Unit>
     suspend fun login(email: String, password: String): Result<UserProfile?>
     suspend fun register(email: String, password: String): Result<String>
+    suspend fun sendPasswordResetEmail(email: String): Result<Unit>
     suspend fun getUserProfile(userId: String): Result<UserProfile?>
     suspend fun saveUserProfile(profile: UserProfile): Result<UserProfile>
     suspend fun updateProfileDetails(

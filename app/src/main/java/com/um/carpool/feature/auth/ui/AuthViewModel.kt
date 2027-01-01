@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 enum class AuthScreenStep {
     LOGIN,
     REGISTER,
+    FORGOT_PASSWORD,
     PROFILE_SETUP,
     DRIVER_REGISTRATION,
     EDIT_PROFILE,
@@ -130,7 +131,8 @@ class AuthViewModel(
             it.copy(
                 email = newEmail,
                 emailError = inlineError,
-                generalError = null
+                generalError = null,
+                statusBanner = if (it.currentStep == AuthScreenStep.FORGOT_PASSWORD) null else it.statusBanner
             )
         }
     }
@@ -167,7 +169,27 @@ class AuthViewModel(
         }
     }
 
+    fun navigateToForgotPassword() {
+        _uiState.update {
+            val emailErr = if (it.email.isBlank()) {
+                null
+            } else {
+                AuthValidator.validateSiswaEmail(it.email).errorMessageOrNull
+            }
+            it.copy(
+                currentStep = AuthScreenStep.FORGOT_PASSWORD,
+                emailError = emailErr,
+                generalError = null,
+                statusBanner = null,
+                passwordError = null,
+                confirmPasswordError = null
+            )
+        }
+    }
+
     fun navigateToLogin() {
+        val snapshot = _uiState.value
+        if (snapshot.isLoading && snapshot.currentStep == AuthScreenStep.FORGOT_PASSWORD) return
         _uiState.update {
             it.copy(
                 currentStep = AuthScreenStep.LOGIN,
@@ -176,6 +198,50 @@ class AuthViewModel(
                 passwordError = null,
                 confirmPasswordError = null
             )
+        }
+    }
+
+    fun submitPasswordReset() {
+        val snapshot = _uiState.value
+        if (snapshot.currentStep != AuthScreenStep.FORGOT_PASSWORD || snapshot.isLoading) return
+
+        val emailErr = AuthValidator.validateSiswaEmail(snapshot.email).errorMessageOrNull
+        if (emailErr != null) {
+            _uiState.update { it.copy(emailError = emailErr) }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                emailError = null,
+                generalError = null,
+                statusBanner = null
+            )
+        }
+        viewModelScope.launch {
+            val result = authRepository.sendPasswordResetEmail(snapshot.email)
+            _uiState.update { current ->
+                if (current.currentStep != AuthScreenStep.FORGOT_PASSWORD) {
+                    current
+                } else {
+                    result.fold(
+                        onSuccess = {
+                            current.copy(
+                                isLoading = false,
+                                statusBanner = PASSWORD_RESET_CONFIRMATION,
+                                generalError = null
+                            )
+                        },
+                        onFailure = { throwable ->
+                            current.copy(
+                                isLoading = false,
+                                generalError = throwable.message ?: "Unable to send reset link. Please try again."
+                            )
+                        }
+                    )
+                }
+            }
         }
     }
 
@@ -568,5 +634,10 @@ class AuthViewModel(
     fun logout() {
         authRepository.logout()
         _uiState.value = AuthUiState(currentStep = AuthScreenStep.LOGIN)
+    }
+
+    companion object {
+        const val PASSWORD_RESET_CONFIRMATION =
+            "If an account exists for this email, you’ll receive a reset link."
     }
 }

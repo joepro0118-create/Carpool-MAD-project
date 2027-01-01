@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -109,7 +110,8 @@ fun AuthFlowHost(
             onEmailChanged = viewModel::onEmailChanged,
             onPasswordChanged = viewModel::onPasswordChanged,
             onLoginClicked = viewModel::submitLogin,
-            onNavigateToRegister = viewModel::navigateToRegister
+            onNavigateToRegister = viewModel::navigateToRegister,
+            onNavigateToForgotPassword = viewModel::navigateToForgotPassword
         )
 
         AuthScreenStep.REGISTER -> RegisterScreen(
@@ -118,6 +120,13 @@ fun AuthFlowHost(
             onPasswordChanged = viewModel::onPasswordChanged,
             onConfirmPasswordChanged = viewModel::onConfirmPasswordChanged,
             onRegisterClicked = viewModel::submitRegistration,
+            onNavigateToLogin = viewModel::navigateToLogin
+        )
+
+        AuthScreenStep.FORGOT_PASSWORD -> ForgotPasswordScreen(
+            state = uiState,
+            onEmailChanged = viewModel::onEmailChanged,
+            onSendResetLink = viewModel::submitPasswordReset,
             onNavigateToLogin = viewModel::navigateToLogin
         )
 
@@ -182,6 +191,7 @@ fun LoginScreen(
     onPasswordChanged: (String) -> Unit,
     onLoginClicked: () -> Unit,
     onNavigateToRegister: () -> Unit,
+    onNavigateToForgotPassword: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
@@ -270,6 +280,16 @@ fun LoginScreen(
                     .fillMaxWidth()
                     .testTag("login_password_input")
             )
+
+            TextButton(
+                onClick = onNavigateToForgotPassword,
+                enabled = !state.isLoading,
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .testTag("login_forgot_password_button")
+            ) {
+                Text("Forgot password?")
+            }
 
             PrimaryButton(
                 onClick = onLoginClicked,
@@ -455,6 +475,122 @@ fun RegisterScreen(
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             ) {
                 Text("Already have an account? Sign In")
+            }
+        }
+    }
+}
+
+@Composable
+fun ForgotPasswordScreen(
+    state: AuthUiState,
+    onEmailChanged: (String) -> Unit,
+    onSendResetLink: () -> Unit,
+    onNavigateToLogin: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BackHandler(enabled = !state.isLoading, onBack = onNavigateToLogin)
+
+    Scaffold(
+        topBar = {
+            RideTopBar(
+                title = "Reset password",
+                onBack = if (!state.isLoading) onNavigateToLogin else null,
+                backLabel = "Back to sign in"
+            )
+        },
+        modifier = modifier
+    ) { innerPadding ->
+        SectionCard(
+            modifier = Modifier
+                .padding(innerPadding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            title = "Forgot your password?"
+        ) {
+            Text(
+                text = "Enter your UM Siswa email and we’ll send you a link to reset your password.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            state.statusBanner?.let { info ->
+                InlineAlertBanner(
+                    message = info,
+                    isError = false,
+                    modifier = Modifier.testTag("forgot_password_confirmation")
+                )
+            }
+
+            state.generalError?.let { errorMsg ->
+                InlineAlertBanner(
+                    message = errorMsg,
+                    isError = true,
+                    modifier = Modifier.testTag("forgot_password_error")
+                )
+            }
+
+            OutlinedTextField(
+                value = state.email,
+                onValueChange = onEmailChanged,
+                enabled = !state.isLoading,
+                label = { Text("UM Siswa Email") },
+                placeholder = { Text("matric@siswa.um.edu.my") },
+                leadingIcon = {
+                    Icon(imageVector = Icons.Default.Email, contentDescription = null)
+                },
+                singleLine = true,
+                isError = state.emailError != null,
+                supportingText = {
+                    val errorText = state.emailError
+                    if (errorText != null) {
+                        Text(
+                            text = errorText,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("forgot_password_email_error")
+                        )
+                    } else {
+                        Text("Must end with @siswa.um.edu.my")
+                    }
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Email,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (!state.isLoading) onSendResetLink()
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("forgot_password_email_input")
+            )
+
+            PrimaryButton(
+                onClick = onSendResetLink,
+                enabled = !state.isLoading,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("forgot_password_submit_button")
+            ) {
+                if (state.isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    Text("Send Reset Link")
+                }
+            }
+
+            TextButton(
+                onClick = onNavigateToLogin,
+                enabled = !state.isLoading,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            ) {
+                Text("Back to sign in")
             }
         }
     }
@@ -1112,7 +1248,8 @@ private fun SelectionDropdownField(
 @Composable
 private fun InlineAlertBanner(
     message: String,
-    isError: Boolean
+    isError: Boolean,
+    modifier: Modifier = Modifier
 ) {
     val containerColor = if (isError) {
         MaterialTheme.colorScheme.errorContainer
@@ -1127,7 +1264,7 @@ private fun InlineAlertBanner(
 
     Card(
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -1160,7 +1297,24 @@ private fun LoginScreenPreview() {
             onEmailChanged = {},
             onPasswordChanged = {},
             onLoginClicked = {},
-            onNavigateToRegister = {}
+            onNavigateToRegister = {},
+            onNavigateToForgotPassword = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ForgotPasswordScreenPreview() {
+    UmRideTheme {
+        ForgotPasswordScreen(
+            state = AuthUiState(
+                email = "u2105541@siswa.um.edu.my",
+                statusBanner = AuthViewModel.PASSWORD_RESET_CONFIRMATION
+            ),
+            onEmailChanged = {},
+            onSendResetLink = {},
+            onNavigateToLogin = {}
         )
     }
 }
