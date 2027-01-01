@@ -130,8 +130,10 @@ class AuthFlowTest {
         override suspend fun updateProfileDetails(
             userId: String,
             fullName: String,
+            matricId: String,
             faculty: String,
-            residentialZone: String
+            residentialZone: String,
+            genderPreference: String
         ) = Result.success(Unit)
         override suspend fun saveRiderGender(userId: String, gender: RiderGender): Result<Unit> = Result.success(Unit)
         override suspend fun saveDriverVehicle(userId: String, vehicleInfo: VehicleInfo): Result<UserProfile> =

@@ -3,6 +3,7 @@ package com.um.carpool.feature.rides.booking.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.um.carpool.core.common.Resource
+import com.um.carpool.core.model.PickupPoint
 import com.um.carpool.core.model.Ride
 import com.um.carpool.core.model.RideStatus
 import com.um.carpool.feature.auth.domain.model.RiderGender
@@ -18,6 +19,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -44,7 +47,9 @@ data class RideDetailUiState(
     val currentUserId: String? = null,
     val isBookedByMe: Boolean = false,
     val dialog: BookingDialogState = BookingDialogState.Hidden,
-    val lifecycleDialog: RideLifecycleDialogState? = null
+    val lifecycleDialog: RideLifecycleDialogState? = null,
+    val pickupPin: PickupPoint? = null,
+    val checkedInCount: Int? = null
 ) {
     val isMyRide: Boolean
         get() = currentUserId != null && ride.dataOrNull()?.driverId == currentUserId
@@ -52,6 +57,20 @@ data class RideDetailUiState(
     val canSeeVehicle: Boolean
         get() = ride.dataOrNull()?.status?.let { it != RideStatus.CANCELLED } == true &&
             (isMyRide || isBookedByMe)
+
+    val canSeePickupPin: Boolean
+        get() = (isMyRide || isBookedByMe) && ride.dataOrNull()?.status?.let {
+            it.isBeforeStart || it == RideStatus.IN_PROGRESS
+        } == true
+
+    /** Why the driver cannot start yet, or null when starting is allowed or the count is still loading. */
+    val startBlockedReason: String?
+        get() = when {
+            driverAction != RideLifecycleAction.START || checkedInCount != 0 -> null
+            ride.dataOrNull()?.bookedSeats == 0 ->
+                "No one has booked this ride yet. You need at least one checked-in passenger to start."
+            else -> "No passengers are checked in yet. Check in at least one on the pickup map before starting."
+        }
 
     val driverAction: RideLifecycleAction?
         get() = if (!isMyRide) null else when (ride.dataOrNull()?.status) {
@@ -94,6 +113,7 @@ class BookingViewModel(
 
     init {
         observeRide()
+        observeParticipantDetails()
         if (currentUserId != null) {
             viewModelScope.launch {
                 bookingRepository.observeIsBooked(rideId, currentUserId).collect { booked ->
@@ -102,6 +122,27 @@ class BookingViewModel(
             }
         }
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun observeParticipantDetails() {
+        viewModelScope.launch {
+            uiState.map { it.canSeePickupPin }
+                .distinctUntilChanged()
+                .flatMapLatest { allowed -> if (allowed) bookingRepository.observePickupPin(rideId) else flowOf(null) }
+                .collect { pin -> _uiState.update { it.copy(pickupPin = pin, ride = it.ride.withPin(pin)) } }
+        }
+        viewModelScope.launch {
+            uiState.map { it.driverAction == RideLifecycleAction.START }
+                .distinctUntilChanged()
+                .flatMapLatest { waiting ->
+                    if (waiting) bookingRepository.observeCheckedInCount(rideId) else flowOf(null)
+                }
+                .collect { count -> _uiState.update { it.copy(checkedInCount = count) } }
+        }
+    }
+
+    private fun Resource<Ride>.withPin(pin: PickupPoint?): Resource<Ride> =
+        if (this is Resource.Success) Resource.Success(data.copy(pickupLocation = pin)) else this
 
     /** Restarts the live ride listener, e.g. after a network error. */
     fun retry() {
@@ -113,7 +154,7 @@ class BookingViewModel(
         rideJob = viewModelScope.launch {
             bookingRepository.observeRide(rideId).collect { ride ->
                 _uiState.update { current ->
-                    val updated = current.copy(ride = ride)
+                    val updated = current.copy(ride = ride.withPin(current.pickupPin))
                     if (ride is Resource.Success) updated.dismissUnavailableAction() else updated
                 }
             }
@@ -174,6 +215,7 @@ class BookingViewModel(
         val state = _uiState.value
         val dialog = state.lifecycleDialog ?: return
         if (dialog.isSubmitting || !state.canPerform(dialog.action)) return
+        if (dialog.action == RideLifecycleAction.START && state.startBlockedReason != null) return
         _uiState.update { it.copy(lifecycleDialog = dialog.copy(isSubmitting = true, errorMessage = null)) }
 
         viewModelScope.launch {

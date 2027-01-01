@@ -363,8 +363,10 @@ class AuthViewModel(
             it.copy(
                 currentStep = AuthScreenStep.EDIT_PROFILE,
                 fullName = profile.fullName,
+                matricId = profile.matricId,
                 selectedFaculty = profile.faculty,
                 selectedResidentialZone = profile.residentialZone,
+                selectedGenderPreference = profile.genderPreference,
                 fullNameError = null,
                 facultyError = null,
                 residentialZoneError = null,
@@ -387,11 +389,15 @@ class AuthViewModel(
         if (!validateProfileDetails(snapshot, profile)) return
 
         val fullName = snapshot.fullName.trim()
+        val matricId = snapshot.matricId.trim().uppercase()
+        val genderPreference = snapshot.selectedGenderPreference
         val faculty = snapshot.selectedFaculty
         val residentialZone = snapshot.selectedResidentialZone
         _uiState.update { it.copy(isLoading = true, generalError = null) }
         viewModelScope.launch {
-            val result = authRepository.updateProfileDetails(profile.uid, fullName, faculty, residentialZone)
+            val result = authRepository.updateProfileDetails(
+                profile.uid, fullName, matricId, faculty, residentialZone, genderPreference
+            )
             _uiState.update { current ->
                 val currentProfile = current.userProfile
                 when {
@@ -406,8 +412,10 @@ class AuthViewModel(
                         fullName = fullName,
                         userProfile = currentProfile.copy(
                             fullName = fullName,
+                            matricId = matricId,
                             faculty = faculty,
-                            residentialZone = residentialZone
+                            residentialZone = residentialZone,
+                            genderPreference = genderPreference
                         )
                     )
                 }

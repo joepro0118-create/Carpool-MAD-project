@@ -50,11 +50,15 @@ async function changeRideStatus(database, fields, uid, data) {
         throw new HttpsError("failed-precondition", "This ride can no longer be started.");
       }
       const bookings = await readRideBookings(transaction, ride, driverId);
+      const checkedInPassengerCount = bookings.filter(hasCheckedIn).length;
+      if (checkedInPassengerCount === 0) {
+        throw new HttpsError("failed-precondition", "Check in at least one passenger before starting the ride.");
+      }
       await clearPickup(transaction, ride);
       transaction.update(ride, {
         status: "IN_PROGRESS",
         startedAt: fields.serverTimestamp(),
-        checkedInPassengerCount: bookings.filter(hasCheckedIn).length,
+        checkedInPassengerCount,
       });
       return { status: "IN_PROGRESS" };
     }

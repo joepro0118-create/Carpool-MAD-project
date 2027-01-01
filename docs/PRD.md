@@ -79,6 +79,7 @@ Universiti Malaya (UM) commuters face severe daily mobility bottlenecks during p
 ## 6. Database Schema Overview (Cloud Firestore)
 * `users/{uid}`: `fullName`, `siswaEmail`, `matricId`, `faculty`, `residentialZone`, `genderPreference`, `role`, `totalCo2SavedKg`, `vehicleInfo{model, licensePlate, color, seatCapacity}`
 * `rides/{rideId}`: `driverId`, `driverName`, `driverVerified`, `originFaculty`, `destinationZone`, `departureTimestamp`, `availableSeats`, `totalSeats`, `estimatedDistanceKm`, `baseFuelCostRm`, `genderPreference`, `status` (`OPEN`, `FULL`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`)
+* `rides/{rideId}/pickup/details` *(driver and booked passengers only)*: `latitude`, `longitude`
 * `rides/{rideId}/bookings/{riderId}`: `rideId`, `riderId`, `riderName`, `pickupNote`, `calculatedShareRm`, `paymentStatus` (`PENDING`, `REPORTED`, `CONFIRMED`, `NO_SHOW`), `sosTriggered`, `createdAt`
 * `carbonFacultyTotals/{facultyId}`: `faculty`, `totalCo2SavedKg`, `completedTrips`
 * `completedRideEvents/{rideId}` *(server-only)*: `distanceKm`, `passengerIds` (idempotent carbon crediting)

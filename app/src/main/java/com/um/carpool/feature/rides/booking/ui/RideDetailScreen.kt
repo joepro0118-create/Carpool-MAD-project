@@ -198,7 +198,14 @@ fun RideDetailScreen(
                 onDismiss = onDismissDialog
             )
             state.lifecycleDialog?.let { dialog ->
-                RideLifecycleDialog(ride, dialog, state.canPerform(dialog.action), onConfirmLifecycle, onDismissLifecycle)
+                RideLifecycleDialog(
+                    ride,
+                    dialog,
+                    state.canPerform(dialog.action),
+                    onConfirmLifecycle,
+                    onDismissLifecycle,
+                    state.startBlockedReason
+                )
             }
         }
     }

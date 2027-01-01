@@ -261,12 +261,14 @@ internal fun ChoiceChip(
     selected: Boolean,
     onClick: () -> Unit,
     leadingIcon: (@Composable () -> Unit)? = null,
-    trailingIcon: (@Composable () -> Unit)? = null
+    trailingIcon: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true
 ) {
     val colors = MaterialTheme.colorScheme
     FilterChip(
         selected = selected,
         onClick = onClick,
+        enabled = enabled,
         label = { Text(label, style = MaterialTheme.typography.labelLarge) },
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,

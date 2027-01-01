@@ -14,6 +14,7 @@ import com.google.firebase.firestore.SetOptions
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.functions.FirebaseFunctionsException
 import com.um.carpool.core.common.Resource
+import com.um.carpool.core.model.PickupPoint
 import com.um.carpool.core.model.Ride
 import com.um.carpool.core.model.RideStatus
 import com.um.carpool.core.model.RideVehicle
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
 class BookingRepositoryImpl(
@@ -155,6 +157,27 @@ class BookingRepositoryImpl(
         val registration = bookingRef(firestore, rideId, passengerId)
             .addSnapshotListener { snapshot, _ -> trySend(snapshot?.exists() == true) }
         awaitClose { registration.remove() }
+    }
+
+    override fun observePickupPin(rideId: String): Flow<PickupPoint?> = callbackFlow {
+        val firestore = firestoreProvider()
+        if (firestore == null) {
+            trySend(null)
+            close()
+            return@callbackFlow
+        }
+
+        val registration = firestore.collection(RIDES).document(rideId)
+            .collection(PICKUP).document(PICKUP_DETAILS_DOC)
+            .addSnapshotListener { snapshot, _ -> trySend(RideDocumentMapper.pickupPoint(snapshot?.data)) }
+        awaitClose { registration.remove() }
+    }
+
+    override fun observeCheckedInCount(rideId: String): Flow<Int?> {
+        val firestore = firestoreProvider() ?: return flowOf(null)
+        return firestore.collection(RIDES).document(rideId).collection(BOOKINGS)
+            .observeDocuments { bookings -> bookings.count { it.getTimestamp("checkedInAt") != null } }
+            .map { it.dataOrNull() }
     }
 
     override suspend fun getRideVehicle(rideId: String): Result<RideVehicle?> {
@@ -510,6 +533,9 @@ class BookingRepositoryImpl(
                     return@runTransaction true
                 }
                 val checkedInCount = txBookings.count { it.getTimestamp("checkedInAt") != null }
+                if (checkedInCount == 0) {
+                    throw DirectActionException("Check in at least one passenger before starting the ride.")
+                }
                 pickupDocs.forEach { transaction.delete(it.reference) }
                 transaction.update(
                     rideRef,
@@ -841,6 +867,8 @@ class BookingRepositoryImpl(
         private const val USERS = "users"
         private const val VEHICLE = "vehicle"
         private const val VEHICLE_DETAILS_DOC = "details"
+        const val PICKUP = "pickup"
+        const val PICKUP_DETAILS_DOC = "details"
         private const val PICKUP_LOCATIONS = "pickupLocations"
         private const val CARBON_RECEIPTS = "carbonRideReceipts"
         private const val CARBON_USER_TOTALS = "carbonUserTotals"

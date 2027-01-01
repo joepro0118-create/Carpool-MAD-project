@@ -15,8 +15,10 @@ interface AuthRepository {
     suspend fun updateProfileDetails(
         userId: String,
         fullName: String,
+        matricId: String,
         faculty: String,
-        residentialZone: String
+        residentialZone: String,
+        genderPreference: String
     ): Result<Unit>
     suspend fun saveRiderGender(userId: String, gender: RiderGender): Result<Unit>
     suspend fun saveDriverVehicle(userId: String, vehicleInfo: VehicleInfo): Result<UserProfile>

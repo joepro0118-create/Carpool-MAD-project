@@ -146,8 +146,10 @@ fun AuthFlowHost(
         AuthScreenStep.EDIT_PROFILE -> EditProfileScreen(
             state = uiState,
             onFullNameChanged = viewModel::onFullNameChanged,
+            onMatricIdChanged = viewModel::onMatricIdChanged,
             onFacultySelected = viewModel::onFacultySelected,
             onResidentialZoneSelected = viewModel::onResidentialZoneSelected,
+            onGenderPreferenceSelected = viewModel::onGenderPreferenceSelected,
             onSave = viewModel::saveProfileEdit,
             onCancel = viewModel::cancelProfileEdit
         )
@@ -518,21 +520,7 @@ fun ProfileSetupScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            OutlinedTextField(
-                value = state.matricId,
-                onValueChange = onMatricIdChanged,
-                label = { Text("Matric ID (Optional)") },
-                placeholder = { Text("U2101234") },
-                leadingIcon = {
-                    Icon(imageVector = Icons.Default.Badge, contentDescription = null)
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Characters,
-                    imeAction = ImeAction.Next
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
+            ProfileMatricField(state, onMatricIdChanged)
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -540,24 +528,7 @@ fun ProfileSetupScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            Text(
-                text = "Ride Gender Preference",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CampusCatalog.GENDER_PREFERENCES.forEach { option ->
-                    ChoiceChip(
-                        label = option,
-                        selected = state.selectedGenderPreference == option,
-                        onClick = { onGenderPreferenceSelected(option) }
-                    )
-                }
-            }
+            ProfileGenderPreference(state, onGenderPreferenceSelected)
 
             Spacer(modifier = Modifier.height(28.dp))
 
@@ -773,8 +744,10 @@ fun DriverRegistrationScreen(
 private fun EditProfileScreen(
     state: AuthUiState,
     onFullNameChanged: (String) -> Unit,
+    onMatricIdChanged: (String) -> Unit,
     onFacultySelected: (String) -> Unit,
     onResidentialZoneSelected: (String) -> Unit,
+    onGenderPreferenceSelected: (String) -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit
 ) {
@@ -793,7 +766,9 @@ private fun EditProfileScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             ProfileNameField(state, onFullNameChanged, enabled = canEdit)
+            ProfileMatricField(state, onMatricIdChanged, enabled = canEdit)
             ProfileCampusFields(state, onFacultySelected, onResidentialZoneSelected, enabled = canEdit)
+            ProfileGenderPreference(state, onGenderPreferenceSelected, enabled = canEdit)
             state.generalError?.let { InlineAlertBanner(message = it, isError = true) }
             PrimaryButton(onClick = onSave, enabled = canEdit, modifier = Modifier.fillMaxWidth()) {
                 Text(if (canEdit) "Save changes" else "Saving…")
@@ -823,6 +798,55 @@ private fun ProfileNameField(state: AuthUiState, onFullNameChanged: (String) -> 
         ),
         modifier = Modifier.fillMaxWidth()
     )
+}
+
+@Composable
+private fun ProfileMatricField(state: AuthUiState, onMatricIdChanged: (String) -> Unit, enabled: Boolean = true) {
+    OutlinedTextField(
+        value = state.matricId,
+        onValueChange = onMatricIdChanged,
+        enabled = enabled,
+        label = { Text("Matric ID (Optional)") },
+        placeholder = { Text("U2101234") },
+        leadingIcon = {
+            Icon(imageVector = Icons.Default.Badge, contentDescription = null)
+        },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Characters,
+            imeAction = ImeAction.Next
+        ),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProfileGenderPreference(
+    state: AuthUiState,
+    onGenderPreferenceSelected: (String) -> Unit,
+    enabled: Boolean = true
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "Ride Gender Preference",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Medium
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            CampusCatalog.GENDER_PREFERENCES.forEach { option ->
+                ChoiceChip(
+                    label = option,
+                    selected = state.selectedGenderPreference == option,
+                    onClick = { onGenderPreferenceSelected(option) },
+                    enabled = enabled
+                )
+            }
+        }
+    }
 }
 
 @Composable

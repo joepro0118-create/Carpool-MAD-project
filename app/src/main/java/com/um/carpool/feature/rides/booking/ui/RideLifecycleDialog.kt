@@ -42,8 +42,10 @@ internal fun RideLifecycleDialog(
     state: RideLifecycleDialogState,
     canConfirm: Boolean,
     onConfirm: (Double?) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    startBlockedReason: String? = null
 ) {
+    val blockedReason = startBlockedReason.takeIf { state.action == RideLifecycleAction.START }
     val completing = state.action == RideLifecycleAction.COMPLETE
     val cancelling = state.action == RideLifecycleAction.CANCEL_RIDE ||
         state.action == RideLifecycleAction.CANCEL_BOOKING
@@ -83,10 +85,12 @@ internal fun RideLifecycleDialog(
                         }
                     }
                     RideLifecycleAction.START -> {
-                        if (ride.bookedSeats > 0) {
-                            Text("Check in passengers on the pickup map before starting. Only those passengers count toward the final fare and Impact.")
+                        if (blockedReason != null) {
+                            Text(blockedReason, color = MaterialTheme.colorScheme.error)
+                        } else {
+                            Text("Only checked-in passengers count toward the final fare and Impact.")
+                            Text("Starting the ride closes booking and check-in.")
                         }
-                        Text("Starting the ride closes booking and check-in.")
                     }
                     RideLifecycleAction.CANCEL_RIDE ->
                         Text("This offer will be removed from the rides feed. Booked passengers will see it as cancelled in My Rides.")
@@ -100,7 +104,7 @@ internal fun RideLifecycleDialog(
             }
         },
         confirmButton = {
-            val enabled = canConfirm && !state.isSubmitting && (!completing || kilometres != null)
+            val enabled = canConfirm && blockedReason == null && !state.isSubmitting && (!completing || kilometres != null)
             if (cancelling) {
                 Button(
                     onClick = { onConfirm(null) },

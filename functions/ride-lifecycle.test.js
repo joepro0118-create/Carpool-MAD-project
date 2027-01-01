@@ -41,6 +41,8 @@ test("only the checked-in passenger of a full ride shares the final fare and ear
   await assert.rejects(change(passenger.id, "START"), { code: "permission-denied" });
   await assert.rejects(payment(passenger.id, "REPORT"), { code: "failed-precondition" });
   await assert.rejects(change(driver.id, "COMPLETE", 10), { code: "failed-precondition" });
+  await assert.rejects(change(driver.id, "START"), { code: "failed-precondition", message: /Check in at least one/ });
+  assert.equal((await ride.get()).get("status"), "FULL");
   await checkIn(passenger.id);
   assert.deepEqual(await change(driver.id, "START"), { status: "IN_PROGRESS" });
   assert.deepEqual(await change(driver.id, "START"), { status: "IN_PROGRESS" });
@@ -163,7 +165,8 @@ test("starting and cancelling the same ride cannot both succeed", {
   t.after(() => deleteApp(app));
   const database = getFirestore(app);
   const ride = database.doc("rides/concurrent-ride");
-  await ride.set({ driverId: "driver", status: "OPEN", availableSeats: 1, totalSeats: 1 });
+  await ride.set({ driverId: "driver", status: "FULL", availableSeats: 0, totalSeats: 1 });
+  await ride.collection("bookings").doc("passenger").set({ riderId: "passenger", checkedInAt: FieldValue.serverTimestamp() });
 
   const [start, cancel] = await Promise.allSettled(["START", "CANCEL_RIDE"].map((action) =>
     changeRideStatus(database, FieldValue, "driver", { rideId: ride.id, action })));

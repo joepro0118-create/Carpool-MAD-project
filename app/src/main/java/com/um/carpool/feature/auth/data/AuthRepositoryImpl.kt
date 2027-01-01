@@ -157,16 +157,20 @@ class AuthRepositoryImpl(
     override suspend fun updateProfileDetails(
         userId: String,
         fullName: String,
+        matricId: String,
         faculty: String,
-        residentialZone: String
+        residentialZone: String,
+        genderPreference: String
     ): Result<Unit> = runCatching {
         requireFirestore().collection(USERS_COLLECTION).document(userId)
             .update(
                 mapOf(
                     "name" to fullName,
                     "fullName" to fullName,
+                    "matricId" to matricId,
                     "faculty" to faculty,
-                    "residentialZone" to residentialZone
+                    "residentialZone" to residentialZone,
+                    "genderPreference" to genderPreference
                 )
             )
             .await()

@@ -1,6 +1,7 @@
 package com.um.carpool.feature.rides.booking
 
 import com.um.carpool.core.common.Resource
+import com.um.carpool.core.model.PickupPoint
 import com.um.carpool.core.model.Ride
 import com.um.carpool.core.model.RideStatus
 import com.um.carpool.core.model.RideVehicle
@@ -76,8 +77,10 @@ class BookingViewModelsTest {
         override suspend fun updateProfileDetails(
             userId: String,
             fullName: String,
+            matricId: String,
             faculty: String,
-            residentialZone: String
+            residentialZone: String,
+            genderPreference: String
         ) = Result.success(Unit)
         override suspend fun saveRiderGender(userId: String, gender: RiderGender) = Result.success(Unit)
         override suspend fun saveDriverVehicle(userId: String, vehicleInfo: VehicleInfo) =
@@ -90,6 +93,8 @@ class BookingViewModelsTest {
 
         val ride = MutableStateFlow<Resource<Ride>>(Resource.Loading)
         val booked = MutableStateFlow(false)
+        val pin = MutableStateFlow<PickupPoint?>(null)
+        val checkedInCount = MutableStateFlow<Int?>(null)
         var postedDraft: RideDraft? = null
         var lastPassengerName: String? = null
         var reserveResult: CompletableDeferred<Result<String>> = CompletableDeferred()
@@ -103,6 +108,8 @@ class BookingViewModelsTest {
 
         override fun observeRide(rideId: String): Flow<Resource<Ride>> = ride
         override fun observeIsBooked(rideId: String, passengerId: String): Flow<Boolean> = booked
+        override fun observePickupPin(rideId: String): Flow<PickupPoint?> = pin
+        override fun observeCheckedInCount(rideId: String): Flow<Int?> = checkedInCount
         override suspend fun reserveSeat(rideId: String, passengerId: String, passengerName: String): Result<String> {
             lastPassengerName = passengerName
             return reserveResult.await()
@@ -325,6 +332,40 @@ class BookingViewModelsTest {
         assertNull(driver.uiState.value.driverAction)
         assertNull(driver.uiState.value.lifecycleDialog)
         assertEquals(RideStatus.COMPLETED, passenger.uiState.value.ride.dataOrNull()?.status)
+    }
+
+    @Test
+    fun `driver sees why starting is blocked until a passenger is checked in`() = runTest {
+        val repo = FakeBookingRepository()
+        val driver = BookingViewModel("r1", repo, FakeAuthRepository("driver", driverProfile), repo)
+        repo.ride.value = Resource.Success(openRide.copy(status = RideStatus.FULL, availableSeats = 0))
+        repo.checkedInCount.value = 0
+
+        driver.onLifecycleActionClicked(RideLifecycleAction.START)
+        assertNotNull(driver.uiState.value.startBlockedReason)
+        driver.onConfirmLifecycleAction(null)
+        assertNull(repo.lifecycleRequest)
+
+        repo.checkedInCount.value = 1
+        assertNull(driver.uiState.value.startBlockedReason)
+        driver.onConfirmLifecycleAction(null)
+        assertEquals(Triple("r1", RideLifecycleAction.START, null), repo.lifecycleRequest)
+    }
+
+    @Test
+    fun `pickup pin is only loaded for the driver and active passengers`() = runTest {
+        val repo = FakeBookingRepository()
+        val point = checkNotNull(PickupPoint.from(3.128, 101.65))
+        repo.pin.value = point
+        val rider = BookingViewModel("r1", repo, FakeAuthRepository("rider", null), repo)
+        repo.ride.value = Resource.Success(openRide)
+        assertNull(rider.uiState.value.ride.dataOrNull()?.pickupLocation)
+
+        repo.booked.value = true
+        assertEquals(point, rider.uiState.value.ride.dataOrNull()?.pickupLocation)
+
+        repo.booked.value = false
+        assertNull(rider.uiState.value.ride.dataOrNull()?.pickupLocation)
     }
 
     @Test

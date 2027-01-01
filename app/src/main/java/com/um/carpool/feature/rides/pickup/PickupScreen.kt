@@ -441,7 +441,8 @@ internal fun PickupRoute(
                         booking.onConfirmLifecycleAction(distance)
                     }
                 },
-                booking::onDismissLifecycleDialog
+                booking::onDismissLifecycleDialog,
+                trip.startBlockedReason
             )
         }
     }

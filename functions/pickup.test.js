@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { initializeApp, deleteApp } = require("firebase-admin/app");
 const { FieldValue, getFirestore } = require("firebase-admin/firestore");
-const { pickupAction, pickupLocations } = require("./pickup");
+const { pickupAction, pickupLocations, pickupPin } = require("./pickup");
 const { changeRideStatus } = require("./ride-lifecycle");
 
 test("pickup shares only with current participants and fences closed sessions", {
@@ -32,7 +32,9 @@ test("pickup shares only with current participants and fences closed sessions", 
   await assert.rejects(call("first", "SET_PIN", { point }), { code: "permission-denied" });
   await assert.rejects(call("first", "BEGIN"), { code: "failed-precondition" });
   assert.equal((await call("driver", "READ")).canShare, false);
+  await ride.update({ pickupLocation: point });
   await call("driver", "SET_PIN", { point });
+  assert.equal((await ride.get()).get("pickupLocation"), undefined);
 
   for (const uid of ["driver", "first", "second"]) {
     assert.equal((await call(uid, "UPDATE", { point })).sharing, false);
@@ -61,7 +63,7 @@ test("pickup shares only with current participants and fences closed sessions", 
   await change("second", "CANCEL_BOOKING");
   await assert.rejects(call("second", "READ"), { code: "permission-denied" });
   assert.equal((await locations.get()).empty, true);
-  assert.deepEqual((await ride.get()).get("pickupLocation"), point);
+  assert.deepEqual((await pickupPin(ride).get()).data(), point);
 
   for (const action of ["START", "CANCEL_RIDE"]) {
     await ride.update({ status: "FULL" });
@@ -71,6 +73,6 @@ test("pickup shares only with current participants and fences closed sessions", 
     await change("driver", action);
     assert.equal((await call("second", "READ")).canShare, false);
     assert.equal((await locations.get()).empty, true);
-    assert.deepEqual((await ride.get()).get("pickupLocation"), point);
+    assert.deepEqual((await pickupPin(ride).get()).data(), point);
   }
 });

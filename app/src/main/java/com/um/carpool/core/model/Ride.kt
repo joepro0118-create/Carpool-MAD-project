@@ -42,6 +42,7 @@ data class Ride(
     val baseFuelCostRm: Double = 0.0,
     val genderPreference: String = "",
     val status: RideStatus = RideStatus.OPEN,
+    /** Loaded separately, and only for the driver and booked passengers. */
     val pickupLocation: PickupPoint? = null,
     val tollsRm: Double = 0.0,
     val finalShareRm: Double? = null,

@@ -112,12 +112,22 @@ class AuthViewModelTest {
         assertEquals(driver.fullName, viewModel.uiState.value.fullName)
         assertEquals(driver.faculty, viewModel.uiState.value.selectedFaculty)
         assertEquals(driver.residentialZone, viewModel.uiState.value.selectedResidentialZone)
+        assertEquals(driver.matricId, viewModel.uiState.value.matricId)
+        assertEquals(driver.genderPreference, viewModel.uiState.value.selectedGenderPreference)
         viewModel.onFullNameChanged("  Joseph Tan  ")
+        viewModel.onMatricIdChanged(" u2200001 ")
+        viewModel.onGenderPreferenceSelected("Male Only")
         viewModel.onFacultySelected("Science")
         viewModel.onResidentialZoneSelected("KK7")
         viewModel.saveProfileEdit()
 
-        val expected = driver.copy(fullName = "Joseph Tan", faculty = "Science", residentialZone = "KK7")
+        val expected = driver.copy(
+            fullName = "Joseph Tan",
+            matricId = "U2200001",
+            faculty = "Science",
+            residentialZone = "KK7",
+            genderPreference = "Male Only"
+        )
         assertEquals(AuthScreenStep.AUTHENTICATED, viewModel.uiState.value.currentStep)
         assertEquals(expected, viewModel.uiState.value.userProfile)
         assertEquals(expected, fakeRepo.getUserProfile(driver.uid).getOrThrow())
@@ -157,13 +167,17 @@ class AuthViewModelTest {
         override suspend fun updateProfileDetails(
             userId: String,
             fullName: String,
+            matricId: String,
             faculty: String,
-            residentialZone: String
+            residentialZone: String,
+            genderPreference: String
         ): Result<Unit> {
             profiles[userId] = profiles.getValue(userId).copy(
                 fullName = fullName,
+                matricId = matricId,
                 faculty = faculty,
-                residentialZone = residentialZone
+                residentialZone = residentialZone,
+                genderPreference = genderPreference
             )
             return Result.success(Unit)
         }

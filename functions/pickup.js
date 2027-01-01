@@ -18,6 +18,11 @@ function pickupLocations(ride) {
   return ride.collection("pickupLocations");
 }
 
+// The exact pin lives outside the ride because any campus account can read ride documents.
+function pickupPin(ride) {
+  return ride.collection("pickup").doc("details");
+}
+
 function hasCheckedIn(booking) {
   return booking.get("checkedInAt") instanceof Timestamp;
 }
@@ -56,13 +61,15 @@ async function pickupAction(database, fields, uid, data) {
       throw new HttpsError("permission-denied", "Your booking is no longer active.");
     }
     const pending = bookings.filter((record) => !hasCheckedIn(record));
-    const pin = trip.get("pickupLocation") ?? null;
+    const pin = (await transaction.get(pickupPin(ride))).data();
     const eligible = beforeStart && pending.length > 0;
     const canShare = eligible && Boolean(validPoint(pin));
 
     if (action === "SET_PIN") {
       if (!beforeStart) throw new HttpsError("failed-precondition", "Pickup has ended for this ride.");
-      transaction.update(ride, { pickupLocation: { latitude: point.latitude, longitude: point.longitude } });
+      transaction.set(pickupPin(ride), { latitude: point.latitude, longitude: point.longitude });
+      // Remove the public copy that older app versions saved on the ride.
+      if (trip.get("pickupLocation") !== undefined) transaction.update(ride, { pickupLocation: fields.delete() });
       return {};
     }
     if (action === "CHECK_IN") {
@@ -122,4 +129,4 @@ async function pickupAction(database, fields, uid, data) {
   });
 }
 
-module.exports = { pickupAction, pickupLocations, hasCheckedIn };
+module.exports = { pickupAction, pickupLocations, pickupPin, hasCheckedIn };

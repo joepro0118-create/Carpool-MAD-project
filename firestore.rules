@@ -39,11 +39,11 @@ rules_version = '2';
 //   - genderPreference: string (required, immutable, enum: No Preference, Female Only, Male Only)
 //   - status: string (required, enum: OPEN, FULL, IN_PROGRESS, COMPLETED, CANCELLED)
 //   - createdAt: timestamp (required, immutable, == request.time on create)
-//   - pickupLocation: map (optional, {latitude, longitude} set by driver before start)
+//   - pickupLocation: map (legacy, public; the driver can only remove it. See rides/{rideId}/pickup)
 //   - startedAt: timestamp (optional, == request.time when status -> IN_PROGRESS)
 //   - completedAt: timestamp (optional, == request.time when status -> COMPLETED)
 //   - cancelledAt: timestamp (optional, == request.time when status -> CANCELLED)
-//   - checkedInPassengerCount: int (optional, 0..6, set on start/complete)
+//   - checkedInPassengerCount: int (optional, 0..6, >= 1 on start, set on start/complete)
 //   - finalShareRm: number (optional, 0..99999999.99, set on complete)
 //
 // Subcollection: rides/{rideId}/vehicle
@@ -65,6 +65,13 @@ rules_version = '2';
 //   - sosTriggered: bool (required, immutable, == false on create)
 //   - createdAt: timestamp (required, immutable, == request.time on create)
 //   - checkedInAt: timestamp (optional, set once to request.time by driver before start)
+//
+// Subcollection: rides/{rideId}/pickup
+// Document ID: details
+// Read by the driver and passengers with an active booking only.
+// Fields:
+//   - latitude: number (required, -90..90)
+//   - longitude: number (required, -180..180)
 //
 // Subcollection: rides/{rideId}/pickupLocations
 // Document ID: {participantId}
@@ -264,12 +271,22 @@ service cloud.firestore {
       return exists(path) && !existsAfter(path);
     }
 
-    function driverSetsPickupPin(before, after) {
+    // Older versions saved the pin on the ride, where any campus account can read it.
+    function driverRemovesPublicPin(before, after) {
       return before.driverId == request.auth.uid
-        && before.status in ['OPEN', 'FULL']
         && after.diff(before).affectedKeys().hasOnly(['pickupLocation'])
-        && 'pickupLocation' in after
-        && validGeoMap(after.pickupLocation);
+        && !('pickupLocation' in after);
+    }
+
+    function canReadPickupPin(rideId) {
+      let ride = get(ridePath(rideId)).data;
+      return ride.status in ['OPEN', 'FULL', 'IN_PROGRESS']
+        && (ride.driverId == request.auth.uid || exists(bookingPath(rideId, request.auth.uid)));
+    }
+
+    function canSetPickupPin(rideId) {
+      let ride = get(ridePath(rideId)).data;
+      return ride.driverId == request.auth.uid && ride.status in ['OPEN', 'FULL'];
     }
 
     function driverCancelsOwnRide(before, after) {
@@ -289,7 +306,7 @@ service cloud.firestore {
         && after.status == 'IN_PROGRESS'
         && 'startedAt' in after && after.startedAt == request.time
         && 'checkedInPassengerCount' in after && after.checkedInPassengerCount is int
-        && after.checkedInPassengerCount >= 0
+        && after.checkedInPassengerCount >= 1
         && after.checkedInPassengerCount <= (before.totalSeats - before.availableSeats);
     }
 
@@ -401,10 +418,9 @@ service cloud.firestore {
         && after.paymentStatus == 'CONFIRMED';
     }
 
-    function rideHasActivePickupSharing(ride) {
+    function rideHasActivePickupSharing(rideId, ride) {
       return ride.status in ['OPEN', 'FULL']
-        && 'pickupLocation' in ride
-        && validGeoMap(ride.pickupLocation);
+        && exists(/databases/$(database)/documents/rides/$(rideId)/pickup/details);
     }
 
     function isActiveBookedPassenger(rideId, uid) {
@@ -419,7 +435,7 @@ service cloud.firestore {
     function canGetPickupLocation(rideId, participantId) {
       let rideDoc = get(ridePath(rideId));
       return rideDoc != null
-        && rideHasActivePickupSharing(rideDoc.data)
+        && rideHasActivePickupSharing(rideId, rideDoc.data)
         && (
           (request.auth.uid == participantId && isActivePickupParticipant(rideId, rideDoc.data, request.auth.uid))
           || (request.auth.uid == rideDoc.data.driverId && isActiveBookedPassenger(rideId, participantId))
@@ -441,7 +457,7 @@ service cloud.firestore {
       let rideDoc = get(ridePath(rideId));
       return request.auth.uid == participantId
         && rideDoc != null
-        && rideHasActivePickupSharing(rideDoc.data)
+        && rideHasActivePickupSharing(rideId, rideDoc.data)
         && isActivePickupParticipant(rideId, rideDoc.data, request.auth.uid)
         && validPickupLocationPayload(data);
     }
@@ -512,7 +528,7 @@ service cloud.firestore {
       allow update: if verifiedCampusAccount() && (
         (consumesOneSeat(resource.data, request.resource.data) && createsOwnBooking(rideId))
         || (releasesOneSeat(resource.data, request.resource.data) && deletesOwnBooking(rideId))
-        || driverSetsPickupPin(resource.data, request.resource.data)
+        || driverRemovesPublicPin(resource.data, request.resource.data)
         || driverCancelsOwnRide(resource.data, request.resource.data)
         || driverStartsOwnRide(resource.data, request.resource.data)
         || driverCompletesOwnRide(resource.data, request.resource.data)
@@ -558,6 +574,14 @@ service cloud.firestore {
           && exists(ridePath(rideId))
           && existsAfter(ridePath(rideId))
           && releasesOneSeat(get(ridePath(rideId)).data, getAfter(ridePath(rideId)).data);
+      }
+
+      match /pickup/{docId} {
+        allow get: if verifiedCampusAccount() && docId == 'details' && canReadPickupPin(rideId);
+        allow create, update: if verifiedCampusAccount()
+          && docId == 'details'
+          && canSetPickupPin(rideId)
+          && validGeoMap(request.resource.data);
       }
 
       match /pickupLocations/{participantId} {

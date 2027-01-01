@@ -31,13 +31,12 @@ object RideDocumentMapper {
         finalShareRm = (data["finalShareRm"] as? Number)?.toDouble()?.takeIf { it.isFinite() && it >= 0 },
         checkedInPassengerCount = (data["checkedInPassengerCount"] as? Number)?.toInt()?.takeIf { it in 0..6 },
         genderPreference = data.string("genderPreference"),
-        status = RideStatus.fromFirestore(data["status"] as? String),
-        pickupLocation = (data["pickupLocation"] as? Map<*, *>)?.let { point ->
-            PickupPoint.from(
-                (point["latitude"] as? Number)?.toDouble(),
-                (point["longitude"] as? Number)?.toDouble()
-            )
-        }
+        status = RideStatus.fromFirestore(data["status"] as? String)
+    )
+
+    fun pickupPoint(data: Map<*, *>?): PickupPoint? = PickupPoint.from(
+        (data?.get("latitude") as? Number)?.toDouble(),
+        (data?.get("longitude") as? Number)?.toDouble()
     )
 
     private fun Map<String, Any?>.string(key: String): String = this[key] as? String ?: ""

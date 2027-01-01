@@ -21,6 +21,8 @@ import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.functions.FirebaseFunctionsException
 import com.um.carpool.core.model.PickupPoint
 import com.um.carpool.feature.cost_safety.data.EmergencySOSManager
+import com.um.carpool.feature.rides.booking.data.BookingRepositoryImpl
+import com.um.carpool.feature.rides.feed.data.RideDocumentMapper
 import java.util.Date
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -316,6 +318,7 @@ internal class PickupViewModel(private val rideId: String, context: Context) : V
         val rideRef = firestore.collection(RIDES).document(rideId)
         val locationsRef = rideRef.collection(PICKUP_LOCATIONS)
         val ownLocationRef = locationsRef.document(userId)
+        val pinRef = rideRef.collection(BookingRepositoryImpl.PICKUP).document(BookingRepositoryImpl.PICKUP_DETAILS_DOC)
 
         if (action == "STOP") {
             runCatching { ownLocationRef.delete().await() }
@@ -339,10 +342,11 @@ internal class PickupViewModel(private val rideId: String, context: Context) : V
                 if (status != "OPEN" && status != "FULL") {
                     throw PickupPreconditionException("Pickup has ended for this ride.")
                 }
-                transaction.update(
-                    rideRef,
-                    mapOf("pickupLocation" to mapOf("latitude" to pin.latitude, "longitude" to pin.longitude))
-                )
+                transaction.set(pinRef, pin.payload())
+                // Remove the public copy that older app versions saved on the ride.
+                if (trip.contains("pickupLocation")) {
+                    transaction.update(rideRef, mapOf("pickupLocation" to FieldValue.delete()))
+                }
             }.await()
             return emptyMap()
         }
@@ -396,11 +400,7 @@ internal class PickupViewModel(private val rideId: String, context: Context) : V
         }
 
         val pending = bookings.filter { it.getTimestamp("checkedInAt") == null }
-        val pinMap = trip.get("pickupLocation") as? Map<*, *>
-        val pin = PickupPoint.from(
-            (pinMap?.get("latitude") as? Number)?.toDouble(),
-            (pinMap?.get("longitude") as? Number)?.toDouble()
-        )
+        val pin = if (beforeStart) RideDocumentMapper.pickupPoint(pinRef.get().await().data) else null
         val canShare = beforeStart && pending.isNotEmpty() && pin != null
 
         if (action == "BEGIN" && !canShare) {

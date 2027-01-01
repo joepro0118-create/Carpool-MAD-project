@@ -284,8 +284,28 @@ test("dev Firestore rules keep ride reservations atomic and carbon credits serve
     await assertSucceeds(reserveFor(rider2, "spark-rider-2", "Law"));
 
     // Driver sets pickup pin; rider1 and driver share live location; cross-passenger read is blocked.
-    await assertSucceeds(updateDoc(doc(driver, "rides", rideId), {
-      pickupLocation: { latitude: 3.128, longitude: 101.65 },
+    const pin = { latitude: 3.128, longitude: 101.65 };
+    const pinFor = (database) => doc(database, "rides", rideId, "pickup", "details");
+    const stranger = student("spark-stranger");
+    await assertFails(updateDoc(doc(driver, "rides", rideId), { pickupLocation: pin }));
+    await assertFails(setDoc(pinFor(rider1), pin));
+    await assertSucceeds(setDoc(pinFor(driver), pin));
+    await assertSucceeds(getDoc(pinFor(driver)));
+    await assertSucceeds(getDoc(pinFor(rider1)));
+    await assertFails(getDoc(pinFor(stranger)));
+
+    // A passenger loses access to the pin as soon as they cancel.
+    await assertSucceeds(getDoc(pinFor(rider2)));
+    await assertSucceeds(runTransaction(rider2, async (tx) => {
+      tx.delete(doc(rider2, "rides", rideId, "bookings", "spark-rider-2"));
+      tx.update(doc(rider2, "rides", rideId), { availableSeats: 1, status: "OPEN" });
+    }));
+    await assertFails(getDoc(pinFor(rider2)));
+    await assertSucceeds(reserveFor(rider2, "spark-rider-2", "Law"));
+
+    // Starting needs at least one checked-in passenger.
+    await assertFails(updateDoc(doc(driver, "rides", rideId), {
+      status: "IN_PROGRESS", startedAt: serverTimestamp(), checkedInPassengerCount: 0,
     }));
     const session = "11111111-2222-3333-4444-555555555555";
     const expiresAt = new Date(Date.now() + 25_000);
