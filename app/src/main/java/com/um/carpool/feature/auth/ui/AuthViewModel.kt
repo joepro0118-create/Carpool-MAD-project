@@ -38,6 +38,9 @@ data class AuthUiState(
     val confirmPassword: String = "",
     val confirmPasswordError: String? = null,
 
+    /** Null until the user picks Male or Female. Saved as the profile's rider gender. */
+    val selectedRiderGender: RiderGender? = null,
+
     // Profile form
     val authenticatedUid: String = "",
     val fullName: String = "",
@@ -105,6 +108,7 @@ class AuthViewModel(
                         _uiState.update {
                             it.copy(
                                 isLoading = false,
+                                selectedRiderGender = existingProfile.chosenRiderGender(),
                                 currentStep = AuthScreenStep.PROFILE_SETUP
                             )
                         }
@@ -287,6 +291,7 @@ class AuthViewModel(
                             it.copy(
                                 isLoading = false,
                                 authenticatedUid = uid,
+                                selectedRiderGender = profile.chosenRiderGender(),
                                 currentStep = AuthScreenStep.PROFILE_SETUP
                             )
                         }
@@ -303,6 +308,10 @@ class AuthViewModel(
         }
     }
 
+    fun onRiderGenderSelected(gender: RiderGender) {
+        _uiState.update { it.copy(selectedRiderGender = gender, riderGenderError = null, generalError = null) }
+    }
+
     fun submitRegistration() {
         val snapshot = _uiState.value
         val emailErr = AuthValidator.validateSiswaEmail(snapshot.email).errorMessageOrNull
@@ -311,13 +320,15 @@ class AuthViewModel(
             snapshot.password,
             snapshot.confirmPassword
         ).errorMessageOrNull
+        val genderErr = missingGenderError(snapshot)
 
-        if (emailErr != null || passwordErr != null || confirmErr != null) {
+        if (emailErr != null || passwordErr != null || confirmErr != null || genderErr != null) {
             _uiState.update {
                 it.copy(
                     emailError = emailErr,
                     passwordError = passwordErr,
-                    confirmPasswordError = confirmErr
+                    confirmPasswordError = confirmErr,
+                    riderGenderError = genderErr
                 )
             }
             return
@@ -375,7 +386,10 @@ class AuthViewModel(
 
     fun submitProfileSetup(wantToRegisterVehicle: Boolean) {
         val snapshot = _uiState.value
-        if (!validateProfileDetails(snapshot)) return
+        // Closing the app after registering loses the choice, so ask again here if it is missing.
+        val genderErr = missingGenderError(snapshot)
+        _uiState.update { it.copy(riderGenderError = genderErr) }
+        if (!validateProfileDetails(snapshot) || genderErr != null) return
 
         val uid = snapshot.authenticatedUid.ifBlank {
             authRepository.getCurrentUserId().orEmpty()
@@ -389,7 +403,8 @@ class AuthViewModel(
             residentialZone = snapshot.selectedResidentialZone,
             genderPreference = snapshot.selectedGenderPreference,
             role = if (wantToRegisterVehicle) UserProfile.ROLE_DRIVER else UserProfile.ROLE_RIDER,
-            vehicleInfo = snapshot.userProfile?.vehicleInfo
+            vehicleInfo = snapshot.userProfile?.vehicleInfo,
+            riderGender = snapshot.selectedRiderGender ?: RiderGender.UNSPECIFIED
         )
 
         _uiState.update { it.copy(isLoading = true, generalError = null) }
@@ -488,6 +503,12 @@ class AuthViewModel(
             }
         }
     }
+
+    private fun UserProfile?.chosenRiderGender(): RiderGender? =
+        this?.riderGender?.takeIf { it != RiderGender.UNSPECIFIED }
+
+    private fun missingGenderError(state: AuthUiState): String? =
+        if (state.selectedRiderGender == null) "Please select Male or Female." else null
 
     private fun validateProfileDetails(state: AuthUiState, existing: UserProfile? = null): Boolean {
         val nameError = if (state.fullName == existing?.fullName) null else {
