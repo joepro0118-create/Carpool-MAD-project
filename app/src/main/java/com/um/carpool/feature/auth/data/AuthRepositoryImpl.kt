@@ -151,6 +151,10 @@ class AuthRepositoryImpl(
             "ratingAvg" to profile.ratingAvg
         )
 
+        if (profile.riderGender != RiderGender.UNSPECIFIED) {
+            payload["riderGender"] = profile.riderGender.name
+        }
+
         profile.vehicleInfo?.let { vehicle ->
             payload["vehicleInfo"] = mapOf(
                 "model" to vehicle.model.trim(),

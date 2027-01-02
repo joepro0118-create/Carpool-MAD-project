@@ -55,6 +55,14 @@ class AuthViewModelTest {
         viewModel.onEmailChanged("u2105541@siswa.um.edu.my")
         viewModel.onPasswordChanged("securePass123")
         viewModel.onConfirmPasswordChanged("securePass123")
+        assertNull(viewModel.uiState.value.selectedRiderGender)
+        viewModel.submitRegistration()
+        assertEquals(AuthScreenStep.REGISTER, viewModel.uiState.value.currentStep)
+        assertNotNull(viewModel.uiState.value.riderGenderError)
+        assertNull(fakeRepo.getCurrentUserId())
+
+        viewModel.onRiderGenderSelected(RiderGender.MALE)
+        assertNull(viewModel.uiState.value.riderGenderError)
         viewModel.submitRegistration()
 
         assertEquals(AuthScreenStep.PROFILE_SETUP, viewModel.uiState.value.currentStep)
@@ -66,6 +74,10 @@ class AuthViewModelTest {
         viewModel.submitProfileSetup(wantToRegisterVehicle = true)
 
         assertEquals(AuthScreenStep.DRIVER_REGISTRATION, viewModel.uiState.value.currentStep)
+        val savedGender = checkNotNull(fakeRepo.getUserProfile("uid-123").getOrThrow()).riderGender
+        assertEquals(RiderGender.MALE, savedGender)
+        assertEquals(true, savedGender.canJoin("Male Only"))
+        assertEquals(false, savedGender.canJoin("Female Only"))
 
         viewModel.onVehicleModelChanged("Perodua Myvi")
         viewModel.onLicensePlateChanged("vab 4321")
@@ -81,6 +93,25 @@ class AuthViewModelTest {
         assertEquals(RiderGender.FEMALE, viewModel.uiState.value.userProfile?.riderGender)
         assertEquals(RiderGender.FEMALE, fakeRepo.getUserProfile("uid-123").getOrThrow()?.riderGender)
         assertEquals("VAB 4321", viewModel.uiState.value.userProfile?.vehicleInfo?.licensePlate)
+    }
+
+    @Test
+    fun `profile setup asks for gender when the app was closed after registering`() = runTest {
+        val fakeRepo = FakeAuthRepository(UserProfile(uid = "uid-123", siswaEmail = "u2105541@siswa.um.edu.my"))
+        val viewModel = AuthViewModel(fakeRepo)
+        assertEquals(AuthScreenStep.PROFILE_SETUP, viewModel.uiState.value.currentStep)
+
+        viewModel.onFullNameChanged("Aisyah Rahman")
+        viewModel.onFacultySelected("FSKTM")
+        viewModel.onResidentialZoneSelected("KK1")
+        viewModel.submitProfileSetup(wantToRegisterVehicle = false)
+        assertEquals(AuthScreenStep.PROFILE_SETUP, viewModel.uiState.value.currentStep)
+        assertNotNull(viewModel.uiState.value.riderGenderError)
+
+        viewModel.onRiderGenderSelected(RiderGender.FEMALE)
+        viewModel.submitProfileSetup(wantToRegisterVehicle = false)
+        assertEquals(AuthScreenStep.AUTHENTICATED, viewModel.uiState.value.currentStep)
+        assertEquals(RiderGender.FEMALE, viewModel.uiState.value.userProfile?.riderGender)
     }
 
     @Test

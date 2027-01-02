@@ -119,6 +119,7 @@ fun AuthFlowHost(
             onEmailChanged = viewModel::onEmailChanged,
             onPasswordChanged = viewModel::onPasswordChanged,
             onConfirmPasswordChanged = viewModel::onConfirmPasswordChanged,
+            onRiderGenderSelected = viewModel::onRiderGenderSelected,
             onRegisterClicked = viewModel::submitRegistration,
             onNavigateToLogin = viewModel::navigateToLogin
         )
@@ -137,6 +138,7 @@ fun AuthFlowHost(
             onFacultySelected = viewModel::onFacultySelected,
             onResidentialZoneSelected = viewModel::onResidentialZoneSelected,
             onGenderPreferenceSelected = viewModel::onGenderPreferenceSelected,
+            onRiderGenderSelected = viewModel::onRiderGenderSelected,
             onContinueAsRider = { viewModel.submitProfileSetup(wantToRegisterVehicle = false) },
             onContinueToDriverRegistration = { viewModel.submitProfileSetup(wantToRegisterVehicle = true) },
             onSignOut = viewModel::logout
@@ -325,6 +327,7 @@ fun RegisterScreen(
     onEmailChanged: (String) -> Unit,
     onPasswordChanged: (String) -> Unit,
     onConfirmPasswordChanged: (String) -> Unit,
+    onRiderGenderSelected: (RiderGender) -> Unit,
     onRegisterClicked: () -> Unit,
     onNavigateToLogin: () -> Unit,
     modifier: Modifier = Modifier
@@ -450,6 +453,8 @@ fun RegisterScreen(
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
+
+            RiderGenderChoice(state, onRiderGenderSelected)
 
             PrimaryButton(
                 onClick = onRegisterClicked,
@@ -605,11 +610,14 @@ fun ProfileSetupScreen(
     onFacultySelected: (String) -> Unit,
     onResidentialZoneSelected: (String) -> Unit,
     onGenderPreferenceSelected: (String) -> Unit,
+    onRiderGenderSelected: (RiderGender) -> Unit,
     onContinueAsRider: () -> Unit,
     onContinueToDriverRegistration: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Normally chosen at registration. Decided once so the choice stays visible after it is made.
+    val askForGender = rememberSaveable { state.selectedRiderGender == null }
     Scaffold(
         topBar = {
             RideTopBar(
@@ -651,6 +659,11 @@ fun ProfileSetupScreen(
             )
 
             Spacer(modifier = Modifier.height(20.dp))
+
+            if (askForGender) {
+                RiderGenderChoice(state, onRiderGenderSelected)
+                Spacer(modifier = Modifier.height(16.dp))
+            }
 
             ProfileNameField(state, onFullNameChanged)
 
@@ -912,6 +925,35 @@ private fun EditProfileScreen(
             TextButton(onClick = onCancel, enabled = canEdit, modifier = Modifier.fillMaxWidth()) {
                 Text("Cancel")
             }
+        }
+    }
+}
+
+@Composable
+private fun RiderGenderChoice(state: AuthUiState, onRiderGenderSelected: (RiderGender) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Gender", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+        Text(
+            "Used for rides limited to one gender.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(RiderGender.MALE, RiderGender.FEMALE).forEach { gender ->
+                ChoiceChip(
+                    label = gender.label,
+                    selected = state.selectedRiderGender == gender,
+                    onClick = { if (!state.isLoading) onRiderGenderSelected(gender) }
+                )
+            }
+        }
+        state.riderGenderError?.let { error ->
+            Text(
+                error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("rider_gender_error")
+            )
         }
     }
 }
@@ -1335,6 +1377,7 @@ private fun ProfileSetupScreenPreview() {
             onFacultySelected = {},
             onResidentialZoneSelected = {},
             onGenderPreferenceSelected = {},
+            onRiderGenderSelected = {},
             onContinueAsRider = {},
             onContinueToDriverRegistration = {},
             onSignOut = {}
